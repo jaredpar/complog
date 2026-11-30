@@ -4,7 +4,7 @@ using Basic.CompilerLog.Util;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Threading;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
@@ -13,6 +13,7 @@ namespace Basic.CompilerLog.UnitTests;
 /// .NET SDK compiler directory. These tests exercise the stripping and loading code paths
 /// using real-world R2R DLLs rather than the analyzer assemblies stored inside a .complog file.
 /// </summary>
+[TestClass]
 public sealed class R2RUtilSdkTests
 {
     /// <summary>
@@ -42,21 +43,22 @@ public sealed class R2RUtilSdkTests
     /// Verifies that the core Roslyn compiler assemblies shipped with the .NET SDK are ReadyToRun
     /// images. These are the primary source of R2R DLLs used as analyzers in practice.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void SdkCompilerDllsAreReadyToRun()
     {
         var compilerDir = FindSdkCompilerDirectory();
         if (compilerDir is null)
         {
-            Assert.Skip("DOTNET_ROOT environment variable is not set or no SDK with a Roslyn/bincore directory was found");
+            Assert.Inconclusive("DOTNET_ROOT environment variable is not set or no SDK with a Roslyn/bincore directory was found");
+            return;
         }
 
         string[] coreCompilerDlls = ["csc.dll", "Microsoft.CodeAnalysis.dll", "Microsoft.CodeAnalysis.CSharp.dll"];
         foreach (var dllName in coreCompilerDlls)
         {
             var path = Path.Combine(compilerDir, dllName);
-            Assert.True(File.Exists(path), $"{dllName} should exist in the SDK compiler directory");
-            Assert.True(R2RUtil.IsReadyToRun(File.ReadAllBytes(path)), $"{dllName} should be ReadyToRun");
+            Assert.IsTrue(File.Exists(path), $"{dllName} should exist in the SDK compiler directory");
+            Assert.IsTrue(R2RUtil.IsReadyToRun(File.ReadAllBytes(path)), $"{dllName} should be ReadyToRun");
         }
     }
 
@@ -65,13 +67,14 @@ public sealed class R2RUtilSdkTests
     /// every ReadyToRun assembly in the SDK's Roslyn compiler directory, and that
     /// <see cref="R2RUtil.IsReadyToRun"/> returns <see langword="false"/> for the stripped bytes.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void StripReadyToRunSdkDllsProducesILOnly()
     {
         var compilerDir = FindSdkCompilerDirectory();
         if (compilerDir is null)
         {
-            Assert.Skip("DOTNET_ROOT environment variable is not set or no SDK with a Roslyn/bincore directory was found");
+            Assert.Inconclusive("DOTNET_ROOT environment variable is not set or no SDK with a Roslyn/bincore directory was found");
+            return;
         }
 
         var r2rCount = 0;
@@ -85,12 +88,12 @@ public sealed class R2RUtilSdkTests
 
             r2rCount++;
             var stripped = R2RUtil.StripReadyToRun(bytes);
-            Assert.False(R2RUtil.IsReadyToRun(stripped), $"{Path.GetFileName(dllPath)} should be IL-only after stripping");
-            Assert.True(stripped.Length > 0, $"Stripped {Path.GetFileName(dllPath)} should be non-empty");
+            Assert.IsFalse(R2RUtil.IsReadyToRun(stripped), $"{Path.GetFileName(dllPath)} should be IL-only after stripping");
+            Assert.IsTrue(stripped.Length > 0, $"Stripped {Path.GetFileName(dllPath)} should be non-empty");
         }
 
         // Sanity check: the SDK should always ship at least the core Roslyn DLLs as R2R
-        Assert.True(r2rCount >= 1, "Expected at least one R2R DLL in the SDK compiler directory");
+        Assert.IsTrue(r2rCount >= 1, "Expected at least one R2R DLL in the SDK compiler directory");
     }
 
     /// <summary>
@@ -99,13 +102,14 @@ public sealed class R2RUtilSdkTests
     /// uses reflection to call <c>CSharpSyntaxTree.ParseText</c> on the loaded stripped assembly
     /// and confirms the returned tree matches the input source text.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void StrippedSdkAssemblyIsLoadableAndFunctional()
     {
         var compilerDir = FindSdkCompilerDirectory();
         if (compilerDir is null)
         {
-            Assert.Skip("DOTNET_ROOT environment variable is not set or no SDK with a Roslyn/bincore directory was found");
+            Assert.Inconclusive("DOTNET_ROOT environment variable is not set or no SDK with a Roslyn/bincore directory was found");
+            return;
         }
 
         var alc = new AssemblyLoadContext("StrippedCompilerTest", isCollectible: true);
@@ -122,11 +126,11 @@ public sealed class R2RUtilSdkTests
             var csAssembly = alc.Assemblies.First(a => a.GetName().Name == "Microsoft.CodeAnalysis.CSharp");
 
             // Verify the assembly loaded and its types are accessible
-            Assert.NotEmpty(csAssembly.GetExportedTypes());
+            Assert.IsNotEmpty(csAssembly.GetExportedTypes());
 
             // Call CSharpSyntaxTree.ParseText via reflection and verify the IL actually executes
             var syntaxTreeType = csAssembly.GetType("Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree");
-            Assert.NotNull(syntaxTreeType);
+            Assert.IsNotNull(syntaxTreeType);
 
             // Locate the overload: ParseText(string text, CSharpParseOptions, string path, Encoding, CancellationToken)
             var parseTextMethod = syntaxTreeType!
@@ -134,13 +138,13 @@ public sealed class R2RUtilSdkTests
                 .FirstOrDefault(m => m.Name == "ParseText" &&
                        m.GetParameters().Length == 5 &&
                        m.GetParameters()[0].ParameterType == typeof(string));
-            Assert.NotNull(parseTextMethod);
+            Assert.IsNotNull(parseTextMethod);
 
             const string source = "class C {}";
             var tree = parseTextMethod!.Invoke(null, [source, null, null, null, CancellationToken.None]);
 
-            Assert.NotNull(tree);
-            Assert.Equal(source, tree!.ToString());
+            Assert.IsNotNull(tree);
+            Assert.AreEqual(source, tree!.ToString());
         }
         finally
         {

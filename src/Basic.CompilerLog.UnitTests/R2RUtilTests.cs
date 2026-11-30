@@ -3,13 +3,14 @@ using Basic.CompilerLog.Util.Impl;
 using Basic.Reference.Assemblies;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Threading;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 #if NET
 using System.Runtime.Loader;
@@ -17,14 +18,14 @@ using System.Runtime.Loader;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class R2RUtilTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public R2RUtilTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(R2RUtilTests))
+    public R2RUtilTests()
+        : base(nameof(R2RUtilTests))
     {
-        Fixture = fixture;
     }
 
     /// <summary>
@@ -33,7 +34,7 @@ public sealed class R2RUtilTests : TestBase
     /// the stripping code path unconditionally, regardless of whether the stored R2R native code
     /// matches the current process architecture.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void ReadyToRunAnalyzersAreStripped()
     {
         using var reader = CompilerLogReader.Create(
@@ -48,19 +49,19 @@ public sealed class R2RUtilTests : TestBase
             .ToList();
 
         // We build with .NET 10 SDK which always produces R2R analyzers
-        Assert.NotEmpty(r2rData);
+        Assert.IsNotEmpty(r2rData);
 
         // When retrieved through the data provider interface, they should be IL-only
         var provider = (IBasicAnalyzerHostDataProvider)reader;
         foreach (var analyzerData in r2rData)
         {
             var strippedBytes = provider.GetAnalyzerBytes(analyzerData);
-            Assert.False(R2RUtil.IsReadyToRun(strippedBytes), $"{analyzerData.FileName} should be IL-only after stripping");
+            Assert.IsFalse(R2RUtil.IsReadyToRun(strippedBytes), $"{analyzerData.FileName} should be IL-only after stripping");
 
             // Verify that the CopyAnalyzerBytes path also produces stripped bytes
             using var ms = new MemoryStream();
             provider.CopyAnalyzerBytes(analyzerData, ms);
-            Assert.False(R2RUtil.IsReadyToRun(ms.ToArray()), $"{analyzerData.FileName} CopyAnalyzerBytes should produce IL-only output");
+            Assert.IsFalse(R2RUtil.IsReadyToRun(ms.ToArray()), $"{analyzerData.FileName} CopyAnalyzerBytes should produce IL-only output");
         }
     }
 
@@ -69,7 +70,7 @@ public sealed class R2RUtilTests : TestBase
     /// architecture are NOT automatically stripped. Same-arch assemblies execute natively and
     /// must be left intact to preserve their strong-name identity and avoid unnecessary overhead.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void ReadyToRunNotStrippedOnSameArchitecture()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath, BasicAnalyzerKind.None);
@@ -84,8 +85,29 @@ public sealed class R2RUtilTests : TestBase
             })
             .ToList();
 
-        // The SDK always produces same-arch R2R analyzers when building on the native platform
-        Assert.NotEmpty(sameArchR2rData);
+        if (sameArchR2rData.Count == 0 && RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            // The .NET Framework test process can run under emulation with an SDK for another architecture.
+            var r2rAnalyzer = analyzerDataList.First(a => R2RUtil.IsReadyToRun(reader.GetAssemblyBytes(a.Mvid)));
+            var bytes = (byte[])reader.GetAssemblyBytes(r2rAnalyzer.Mvid).Clone();
+            var machine = RuntimeInformation.ProcessArchitecture switch
+            {
+                Architecture.X64 => Machine.Amd64,
+                Architecture.X86 => Machine.I386,
+                Architecture.Arm64 => Machine.Arm64,
+                Architecture.Arm => Machine.ArmThumb2,
+                _ => throw new InvalidOperationException("Unsupported process architecture"),
+            };
+            var machineOffset = BitConverter.ToInt32(bytes, 0x3C) + 4;
+            bytes[machineOffset] = (byte)machine;
+            bytes[machineOffset + 1] = (byte)((ushort)machine >> 8);
+
+            Assert.IsTrue(R2RUtil.IsReadyToRun(bytes));
+            Assert.IsFalse(R2RUtil.NeedsStripping(bytes));
+            return;
+        }
+
+        Assert.IsNotEmpty(sameArchR2rData);
     }
 
     /// <summary>
@@ -93,7 +115,7 @@ public sealed class R2RUtilTests : TestBase
     /// functionality. Stripped analyzers must still execute correctly.
     /// </summary>
 #if NET
-    [Fact]
+    [TestMethod]
     public void ReadyToRunAnalyzersStillWork()
     {
         using var reader = CompilerLogReader.Create(
@@ -103,11 +125,11 @@ public sealed class R2RUtilTests : TestBase
         var analyzerDataList = reader.ReadAllAnalyzerData(0);
 
         // We build with .NET 10 SDK which always produces R2R analyzers
-        Assert.Contains(analyzerDataList, a => R2RUtil.IsReadyToRun(reader.GetAssemblyBytes(a.Mvid)));
+        Assert.IsTrue(analyzerDataList.Any(a => R2RUtil.IsReadyToRun(reader.GetAssemblyBytes(a.Mvid))));
 
         // Load all analyzers through the host (which strips R2R) and run them
         using var host = new BasicAnalyzerHostInMemory(reader, analyzerDataList);
-        Assert.NotEmpty(host.AnalyzerReferences);
+        Assert.IsNotEmpty(host.AnalyzerReferences);
 
         var diagnostics = new List<Diagnostic>();
         foreach (var reference in host.AnalyzerReferences)
@@ -116,7 +138,7 @@ public sealed class R2RUtilTests : TestBase
         }
 
         // The .NET SDK analyzers contain real analyzers, so we expect non-empty results
-        Assert.NotEmpty(host.AnalyzerReferences.SelectMany(r => r.GetAnalyzers(LanguageNames.CSharp)));
+        Assert.IsNotEmpty(host.AnalyzerReferences.SelectMany(r => r.GetAnalyzers(LanguageNames.CSharp)));
     }
 #endif
 
@@ -124,7 +146,7 @@ public sealed class R2RUtilTests : TestBase
     /// Verifies that the stripped analyzer byte cache is populated when bytes are retrieved,
     /// and that subsequent calls return the cached (already-stripped) result.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void ReadyToRunStrippedAnalyzerBytesAreCached()
     {
         using var reader = CompilerLogReader.Create(
@@ -138,7 +160,7 @@ public sealed class R2RUtilTests : TestBase
             .ToList();
 
         // We build with .NET 10 SDK which always produces R2R analyzers
-        Assert.NotEmpty(r2rData);
+        Assert.IsNotEmpty(r2rData);
 
         var provider = (IBasicAnalyzerHostDataProvider)reader;
         var analyzerData = r2rData[0];
@@ -147,7 +169,7 @@ public sealed class R2RUtilTests : TestBase
         var bytes2 = provider.GetAnalyzerBytes(analyzerData);
 
         // Same reference should be returned from the cache
-        Assert.Same(bytes1, bytes2);
+        Assert.AreSame(bytes1, bytes2);
     }
 
 #if NET
@@ -156,7 +178,7 @@ public sealed class R2RUtilTests : TestBase
     /// compilation still produce correct output. The Console fixture uses [GeneratedRegex] which
     /// requires the RegexGenerator source generator to run.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void StripReadyToRunGeneratorsExecute()
     {
         using var reader = CompilerLogReader.Create(
@@ -167,11 +189,11 @@ public sealed class R2RUtilTests : TestBase
         var data = reader.ReadCompilationData(0);
         var compilation = data.GetCompilationAfterGenerators(out var diagnostics, CancellationToken);
 
-        Assert.Empty(diagnostics);
+        Assert.IsEmpty(diagnostics);
 
         // The Console fixture uses [GeneratedRegex], so RegexGenerator must have run and
         // produced the REGEX_DEFAULT_MATCH_TIMEOUT field in the generated source.
-        Assert.Contains(compilation.SyntaxTrees, t => t.ToString().Contains("REGEX_DEFAULT_MATCH_TIMEOUT"));
+        Assert.IsTrue(compilation.SyntaxTrees.Any(t => t.ToString().Contains("REGEX_DEFAULT_MATCH_TIMEOUT")));
 
         data.BasicAnalyzerHost.Dispose();
     }
@@ -181,7 +203,7 @@ public sealed class R2RUtilTests : TestBase
     /// The "always" normalization util should strip any R2R assembly, even one matching
     /// the current architecture.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void AlwaysNormalizationStripsR2R()
     {
         using var reader = CompilerLogReader.Create(
@@ -192,23 +214,23 @@ public sealed class R2RUtilTests : TestBase
         var r2rData = analyzerDataList
             .Where(a => R2RUtil.IsReadyToRun(reader.GetAssemblyBytes(a.Mvid)))
             .ToList();
-        Assert.NotEmpty(r2rData);
+        Assert.IsNotEmpty(r2rData);
 
         var util = AnalyzerNormalizationUtil.Create(true);
         foreach (var data in r2rData)
         {
             var rawBytes = reader.GetAssemblyBytes(data.Mvid);
             using var peReader = new PEReader(rawBytes.AsSimpleMemoryStream(writable: false));
-            Assert.True(util.NeedsStripping(peReader));
+            Assert.IsTrue(util.NeedsStripping(peReader));
             var normalized = util.NormalizeBytes(data.Mvid, rawBytes);
-            Assert.False(R2RUtil.IsReadyToRun(normalized));
+            Assert.IsFalse(R2RUtil.IsReadyToRun(normalized));
         }
     }
 
     /// <summary>
     /// The "never" normalization util should return bytes unchanged regardless of R2R status.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void NeverNormalizationReturnsUnchanged()
     {
         using var reader = CompilerLogReader.Create(
@@ -219,16 +241,16 @@ public sealed class R2RUtilTests : TestBase
         var r2rData = analyzerDataList
             .Where(a => R2RUtil.IsReadyToRun(reader.GetAssemblyBytes(a.Mvid)))
             .ToList();
-        Assert.NotEmpty(r2rData);
+        Assert.IsNotEmpty(r2rData);
 
         var util = AnalyzerNormalizationUtil.Create(false);
         foreach (var data in r2rData)
         {
             var rawBytes = reader.GetAssemblyBytes(data.Mvid);
             using var peReader = new PEReader(rawBytes.AsSimpleMemoryStream(writable: false));
-            Assert.False(util.NeedsStripping(peReader));
+            Assert.IsFalse(util.NeedsStripping(peReader));
             var normalized = util.NormalizeBytes(data.Mvid, rawBytes);
-            Assert.Same(rawBytes, normalized);
+            Assert.AreSame(rawBytes, normalized);
         }
     }
 
@@ -236,7 +258,7 @@ public sealed class R2RUtilTests : TestBase
     /// The "always" normalization util should cache stripped results so the same stripped
     /// byte array is returned on subsequent calls.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void AlwaysNormalizationCachesResult()
     {
         using var reader = CompilerLogReader.Create(
@@ -251,7 +273,7 @@ public sealed class R2RUtilTests : TestBase
         var rawBytes = reader.GetAssemblyBytes(r2rAnalyzer.Mvid);
         var first = util.NormalizeBytes(r2rAnalyzer.Mvid, rawBytes);
         var second = util.NormalizeBytes(r2rAnalyzer.Mvid, rawBytes);
-        Assert.Same(first, second);
+        Assert.AreSame(first, second);
     }
 
     /// <summary>
@@ -260,7 +282,7 @@ public sealed class R2RUtilTests : TestBase
     /// the same byte array unchanged. This tests the "always" util with an IL-only (non-R2R)
     /// assembly to verify the short-circuit path.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void NormalizeBytesReturnsUnchangedWhenNeedsStrippingIsFalse()
     {
         using var reader = CompilerLogReader.Create(
@@ -272,22 +294,22 @@ public sealed class R2RUtilTests : TestBase
         var r2rAnalyzer = analyzerDataList
             .First(a => R2RUtil.IsReadyToRun(reader.GetAssemblyBytes(a.Mvid)));
         var ilOnlyBytes = R2RUtil.StripReadyToRun(reader.GetAssemblyBytes(r2rAnalyzer.Mvid));
-        Assert.False(R2RUtil.IsReadyToRun(ilOnlyBytes));
+        Assert.IsFalse(R2RUtil.IsReadyToRun(ilOnlyBytes));
 
         // The "always" util should see NeedsStripping == false for IL-only bytes
         // and return them unchanged
         var util = AnalyzerNormalizationUtil.Create(true);
         using var peReader = new PEReader(ilOnlyBytes.AsSimpleMemoryStream(writable: false));
-        Assert.False(util.NeedsStripping(peReader));
+        Assert.IsFalse(util.NeedsStripping(peReader));
         var normalized = util.NormalizeBytes(r2rAnalyzer.Mvid, ilOnlyBytes);
-        Assert.Same(ilOnlyBytes, normalized);
+        Assert.AreSame(ilOnlyBytes, normalized);
     }
 
     /// <summary>
     /// Verify that <see cref="R2RUtil.IsReadyToRun(byte[])"/> returns false for an IL-only
     /// managed assembly (no R2R native code).
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void IsReadyToRunReturnsFalseForILOnly()
     {
         using var reader = CompilerLogReader.Create(
@@ -299,14 +321,14 @@ public sealed class R2RUtilTests : TestBase
             .First(a => R2RUtil.IsReadyToRun(reader.GetAssemblyBytes(a.Mvid)));
         var ilOnlyBytes = R2RUtil.StripReadyToRun(reader.GetAssemblyBytes(r2rAnalyzer.Mvid));
 
-        Assert.False(R2RUtil.IsReadyToRun(ilOnlyBytes));
+        Assert.IsFalse(R2RUtil.IsReadyToRun(ilOnlyBytes));
     }
 
     /// <summary>
     /// Verify that <see cref="R2RUtil.NeedsStripping(byte[])"/> returns false for an IL-only
     /// managed assembly since there is no R2R data to strip.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void NeedsStrippingReturnsFalseForILOnly()
     {
         using var reader = CompilerLogReader.Create(
@@ -318,14 +340,14 @@ public sealed class R2RUtilTests : TestBase
             .First(a => R2RUtil.IsReadyToRun(reader.GetAssemblyBytes(a.Mvid)));
         var ilOnlyBytes = R2RUtil.StripReadyToRun(reader.GetAssemblyBytes(r2rAnalyzer.Mvid));
 
-        Assert.False(R2RUtil.NeedsStripping(ilOnlyBytes));
+        Assert.IsFalse(R2RUtil.NeedsStripping(ilOnlyBytes));
     }
 
     /// <summary>
     /// Verify that <see cref="R2RUtil.StripReadyToRun(byte[])"/> throws when given bytes
     /// that do not contain managed metadata (e.g. a native PE or random data).
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void StripReadyToRunThrowsForNonManagedPE()
     {
         // Build a minimal valid PE that has no CLR metadata
@@ -338,29 +360,29 @@ public sealed class R2RUtilTests : TestBase
         var nativeBytes = blobBuilder.ToArray();
 
         // Verify this PE is not detected as R2R
-        Assert.False(R2RUtil.IsReadyToRun(nativeBytes));
+        Assert.IsFalse(R2RUtil.IsReadyToRun(nativeBytes));
     }
 
     /// <summary>
     /// Verify that <see cref="R2RUtil.IsMatchingArchitecture"/> correctly matches each
     /// architecture to its expected <see cref="Machine"/> value.
     /// </summary>
-    [Theory]
-    [InlineData(Architecture.X64, Machine.Amd64, true)]
-    [InlineData(Architecture.X64, Machine.I386, false)]
-    [InlineData(Architecture.X64, Machine.Arm64, false)]
-    [InlineData(Architecture.X86, Machine.I386, true)]
-    [InlineData(Architecture.X86, Machine.Amd64, false)]
-    [InlineData(Architecture.X86, Machine.Arm64, false)]
-    [InlineData(Architecture.Arm64, Machine.Arm64, true)]
-    [InlineData(Architecture.Arm64, Machine.Amd64, false)]
-    [InlineData(Architecture.Arm64, Machine.I386, false)]
-    [InlineData(Architecture.Arm, Machine.Arm, true)]
-    [InlineData(Architecture.Arm, Machine.ArmThumb2, true)]
-    [InlineData(Architecture.Arm, Machine.Amd64, false)]
+    [TestMethod]
+    [DataRow(Architecture.X64, Machine.Amd64, true)]
+    [DataRow(Architecture.X64, Machine.I386, false)]
+    [DataRow(Architecture.X64, Machine.Arm64, false)]
+    [DataRow(Architecture.X86, Machine.I386, true)]
+    [DataRow(Architecture.X86, Machine.Amd64, false)]
+    [DataRow(Architecture.X86, Machine.Arm64, false)]
+    [DataRow(Architecture.Arm64, Machine.Arm64, true)]
+    [DataRow(Architecture.Arm64, Machine.Amd64, false)]
+    [DataRow(Architecture.Arm64, Machine.I386, false)]
+    [DataRow(Architecture.Arm, Machine.Arm, true)]
+    [DataRow(Architecture.Arm, Machine.ArmThumb2, true)]
+    [DataRow(Architecture.Arm, Machine.Amd64, false)]
     public void IsMatchingArchitecture(Architecture arch, Machine machine, bool expected)
     {
-        Assert.Equal(expected, R2RUtil.IsMatchingArchitecture(arch, machine));
+        Assert.AreEqual(expected, R2RUtil.IsMatchingArchitecture(arch, machine));
     }
 
     /// <summary>
@@ -393,11 +415,11 @@ public sealed class R2RUtilTests : TestBase
         patchedBytes[machineOffset + 1] = 0x86; // high byte
 
         // Verify the patched assembly is still detected as R2R
-        Assert.True(R2RUtil.IsReadyToRun(patchedBytes));
+        Assert.IsTrue(R2RUtil.IsReadyToRun(patchedBytes));
 
         // On Linux/macOS, NeedsStripping should return true because Machine.Amd64 is not the
         // OS-native R2R sentinel
-        Assert.True(R2RUtil.NeedsStripping(patchedBytes));
+        Assert.IsTrue(R2RUtil.NeedsStripping(patchedBytes));
     }
 
     /// <summary>
@@ -405,11 +427,11 @@ public sealed class R2RUtilTests : TestBase
     /// exercised by <c>GetMappedFieldDataSize</c>, strips it through <see cref="R2RUtil.StripReadyToRun"/>,
     /// and verifies the output has valid metadata with the same field definitions.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void StripPreservesFieldRvaForAllPrimitiveTypes()
     {
         var bytes = BuildAssemblyWithFieldRvas();
-        Assert.False(R2RUtil.IsReadyToRun(bytes));
+        Assert.IsFalse(R2RUtil.IsReadyToRun(bytes));
 
         var stripped = R2RUtil.StripReadyToRun(bytes);
 
@@ -430,7 +452,7 @@ public sealed class R2RUtilTests : TestBase
         }
 
         // We created 12 primitive fields + 1 ValueType field = 13 RVA fields
-        Assert.Equal(13, rvaFieldCount);
+        Assert.AreEqual(13, rvaFieldCount);
     }
 
     /// <summary>
@@ -577,7 +599,7 @@ public sealed class R2RUtilTests : TestBase
     /// Verify that stripping a C#-compiled assembly with array initializers (which produce
     /// ValueType field-RVA data) preserves the data and produces valid metadata.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void StripPreservesArrayInitializerFieldRva()
     {
         var code = """
@@ -599,7 +621,7 @@ public sealed class R2RUtilTests : TestBase
 
         var peStream = new MemoryStream();
         var result = compilation.Emit(peStream, cancellationToken: TestContext.CancellationToken);
-        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+        Assert.IsTrue(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
 
         var originalBytes = peStream.ToArray();
         var stripped = R2RUtil.StripReadyToRun(originalBytes);
@@ -620,6 +642,6 @@ public sealed class R2RUtilTests : TestBase
             }
         }
 
-        Assert.True(rvaFieldCount > 0, "Expected at least one field with RVA from array initializers");
+        Assert.IsTrue(rvaFieldCount > 0, "Expected at least one field with RVA from array initializers");
     }
 }

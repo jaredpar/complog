@@ -1,52 +1,53 @@
 #if NET
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Basic.CompilerLog.App;
 using Mono.Options;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class FilterOptionSetTest
 {
-    [Fact]
+    [TestMethod]
     public void CheckForAnalyzers()
     {
         var options = new FilterOptionSet(analyzers: false);
-        Assert.Throws<InvalidOperationException>(() => options.IncludeAnalyzers);
+        Assert.ThrowsExactly<InvalidOperationException>(() => options.IncludeAnalyzers);
 
         options = new FilterOptionSet(analyzers: true);
-        Assert.True(options.IncludeAnalyzers);
+        Assert.IsTrue(options.IncludeAnalyzers);
     }
 
-    [Fact]
+    [TestMethod]
     public void StripReadyToRunDefaultIsNull()
     {
         var options = new FilterOptionSet(analyzers: true);
-        Assert.Null(options.StripReadyToRun);
+        Assert.IsNull(options.StripReadyToRun);
     }
 
-    [Theory]
-    [InlineData("auto", null)]
-    [InlineData("always", true)]
-    [InlineData("never", false)]
+    [TestMethod]
+    [DataRow("auto", null)]
+    [DataRow("always", true)]
+    [DataRow("never", false)]
     public void StripReadyToRunParsed(string value, bool? expected)
     {
         var options = new FilterOptionSet(analyzers: true);
         options.Parse([$"--strip={value}"]);
-        Assert.Equal(expected, options.StripReadyToRun);
+        Assert.AreEqual(expected, options.StripReadyToRun);
     }
 
-    [Fact]
+    [TestMethod]
     public void StripReadyToRunInvalidValue()
     {
         var options = new FilterOptionSet(analyzers: true);
-        Assert.Throws<OptionException>(() => options.Parse(["--strip=bad"]));
+        Assert.ThrowsExactly<OptionException>(() => options.Parse(["--strip=bad"]));
     }
 
-    [Fact]
+    [TestMethod]
     public void StripReadyToRunNotAvailableWithoutAnalyzers()
     {
         var options = new FilterOptionSet(analyzers: false);
-        Assert.Throws<InvalidOperationException>(() => options.StripReadyToRun);
+        Assert.ThrowsExactly<InvalidOperationException>(() => options.StripReadyToRun);
     }
 }
 #endif

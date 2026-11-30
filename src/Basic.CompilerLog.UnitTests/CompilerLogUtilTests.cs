@@ -1,21 +1,21 @@
 using Basic.CompilerLog.Util;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class CompilerLogUtilTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public CompilerLogUtilTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(CompilerLogReaderTests))
+    public CompilerLogUtilTests()
+        : base(nameof(CompilerLogReaderTests))
     {
-        Fixture = fixture;
     }
 
-    [Fact]
+    [TestMethod]
     public void CreateBadExtension()
     {
-        Assert.Throws<ArgumentException>(() => CompilerCallReaderUtil.Create("file.bad"));
+        Assert.ThrowsExactly<ArgumentException>(() => CompilerCallReaderUtil.Create("file.bad"));
     }
 }

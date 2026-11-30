@@ -1,4 +1,4 @@
-﻿using Basic.CompilerLog.Util;
+using Basic.CompilerLog.Util;
 using Basic.CompilerLog.Util.Impl;
 using Microsoft.CodeAnalysis;
 using System;
@@ -7,20 +7,19 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
-using Xunit;
-using Xunit.Sdk;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class SolutionReaderTests : TestBase
 {
     public List<SolutionReader> ReaderList { get; } = new();
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public SolutionReaderTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(SolutionReader))
+    public SolutionReaderTests()
+        : base(nameof(SolutionReader))
     {
-        Fixture = fixture;
     }
 
     public override void Dispose()
@@ -43,8 +42,8 @@ public sealed class SolutionReaderTests : TestBase
         return solution;
     }
 
-    [Theory]
-    [MemberData(nameof(GetSimpleBasicAnalyzerKinds))]
+    [TestMethod]
+    [DynamicData(nameof(GetSimpleBasicAnalyzerKinds), typeof(TestBase))]
     public async Task DocumentsGeneratedDefaultHost(BasicAnalyzerKind basicAnalyzerKind)
     {
         await Run(Fixture.Console.Value.BinaryLogPath!);
@@ -54,16 +53,16 @@ public sealed class SolutionReaderTests : TestBase
         {
             var solution = GetSolution(filePath, basicAnalyzerKind);
             var project = solution.Projects.Single();
-            Assert.NotEmpty(project.AnalyzerReferences);
+            Assert.IsNotEmpty(project.AnalyzerReferences);
             var docs = project.Documents.ToList();
             var generatedDocs = (await project.GetSourceGeneratedDocumentsAsync(CancellationToken)).ToList();
-            Assert.Null(docs.FirstOrDefault(x => x.Name == "RegexGenerator.g.cs"));
-            Assert.Single(generatedDocs);
-            Assert.NotNull(generatedDocs.First(x => x.Name == "RegexGenerator.g.cs"));
+            Assert.IsNull(docs.FirstOrDefault(x => x.Name == "RegexGenerator.g.cs"));
+            Assert.ContainsSingle(generatedDocs);
+            Assert.IsNotNull(generatedDocs.First(x => x.Name == "RegexGenerator.g.cs"));
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void CreateRespectLeaveOpen()
     {
         using var stream = new FileStream(Fixture.ConsoleComplex.Value.CompilerLogPath, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -74,7 +73,7 @@ public sealed class SolutionReaderTests : TestBase
         stream.Seek(0, SeekOrigin.Begin);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ProjectReference_Simple()
     {
         await Run(Fixture.ConsoleWithReference.Value.BinaryLogPath!);
@@ -88,12 +87,12 @@ public sealed class SolutionReaderTests : TestBase
                 .Single();
             var projectReference = consoleProject.ProjectReferences.Single();
             var utilProject = solution.GetProject(projectReference.ProjectId);
-            Assert.NotNull(utilProject);
-            Assert.Equal("util.csproj", utilProject.Name);
+            Assert.IsNotNull(utilProject);
+            Assert.AreEqual("util.csproj", utilProject.Name);
             var compilation = await consoleProject.GetCompilationAsync(CancellationToken);
-            Assert.NotNull(compilation);
+            Assert.IsNotNull(compilation);
             var result = compilation.EmitToMemory(cancellationToken: CancellationToken);
-            Assert.True(result.Success);
+            Assert.IsTrue(result.Success);
         }
     }
 }

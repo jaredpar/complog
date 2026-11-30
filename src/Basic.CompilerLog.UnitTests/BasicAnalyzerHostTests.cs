@@ -8,11 +8,10 @@ using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using Xunit;
 using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis.CSharp;
-using Xunit.Runner.Common;
 using Microsoft.CodeAnalysis;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 
 
@@ -22,52 +21,52 @@ using System.Runtime.Loader;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class BasicAnalyzerHostTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public BasicAnalyzerHostTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(CompilerLogReaderTests))
+    public BasicAnalyzerHostTests()
+        : base(nameof(CompilerLogReaderTests))
     {
-        Fixture = fixture;
     }
 
-    [Fact]
+    [TestMethod]
     public void Supported()
     {
-        Assert.True(BasicAnalyzerHost.IsSupported(BasicAnalyzerKind.OnDisk));
-        Assert.True(BasicAnalyzerHost.IsSupported(BasicAnalyzerKind.None));
+        Assert.IsTrue(BasicAnalyzerHost.IsSupported(BasicAnalyzerKind.OnDisk));
+        Assert.IsTrue(BasicAnalyzerHost.IsSupported(BasicAnalyzerKind.None));
 #if NET
-        Assert.True(BasicAnalyzerHost.IsSupported(BasicAnalyzerKind.InMemory));
+        Assert.IsTrue(BasicAnalyzerHost.IsSupported(BasicAnalyzerKind.InMemory));
 #else
-        Assert.False(BasicAnalyzerHost.IsSupported(BasicAnalyzerKind.InMemory));
+        Assert.IsFalse(BasicAnalyzerHost.IsSupported(BasicAnalyzerKind.InMemory));
 #endif
 
         // To make sure this test is updated every time a new value is added
-        Assert.Equal(3, Enum.GetValues(typeof(BasicAnalyzerKind)).Length);
+        Assert.AreEqual(3, Enum.GetValues(typeof(BasicAnalyzerKind)).Length);
     }
 
-    [Fact]
+    [TestMethod]
     public void NoneDispose()
     {
         var host = new BasicAnalyzerHostNone([]);
         host.Dispose();
-        Assert.Throws<ObjectDisposedException>(() => { _ = host.AnalyzerReferences; });
+        Assert.ThrowsExactly<ObjectDisposedException>(() => { _ = host.AnalyzerReferences; });
     }
 
-    [Fact]
+    [TestMethod]
     public void NoneProps()
     {
         var host = new BasicAnalyzerHostNone([]);
         host.Dispose();
-        Assert.Equal(BasicAnalyzerKind.None, host.Kind);
-        Assert.Empty(host.GeneratedSourceTexts);
+        Assert.AreEqual(BasicAnalyzerKind.None, host.Kind);
+        Assert.IsEmpty(host.GeneratedSourceTexts);
     }
 
     /// <summary>
     /// What happens when two separate generators produce files with the same name?
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void NoneConflictingFileNames()
     {
         var root = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
@@ -87,17 +86,17 @@ public sealed class BasicAnalyzerHostTests : TestBase
             Basic.Reference.Assemblies.Net100.References.All);
         var driver = CSharpGeneratorDriver.Create([generator!]);
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var compilation2, out var diagnostics, CancellationToken);
-        Assert.Empty(diagnostics);
+        Assert.IsEmpty(diagnostics);
         var syntaxTrees = compilation2.SyntaxTrees.ToList();
-        Assert.Equal(2, syntaxTrees.Count);
-        Assert.Equal("// file 1", syntaxTrees[0].ToString());
-        Assert.EndsWith("file.cs", syntaxTrees[0].FilePath);
-        Assert.Equal("// file 2", syntaxTrees[1].ToString());
-        Assert.EndsWith("file.cs", syntaxTrees[1].FilePath);
-        Assert.NotEqual(syntaxTrees[0].FilePath, syntaxTrees[1].FilePath);
+        Assert.AreEqual(2, syntaxTrees.Count);
+        Assert.AreEqual("// file 1", syntaxTrees[0].ToString());
+        StringAssert.EndsWith(syntaxTrees[0].FilePath, "file.cs");
+        Assert.AreEqual("// file 2", syntaxTrees[1].ToString());
+        StringAssert.EndsWith(syntaxTrees[1].FilePath, "file.cs");
+        Assert.AreNotEqual(syntaxTrees[0].FilePath, syntaxTrees[1].FilePath);
     }
 
-    [Fact]
+    [TestMethod]
     public void Error()
     {
         var diagnostic = Diagnostic.Create(RoslynUtil.ErrorReadingGeneratedFilesDiagnosticDescriptor, Location.None, "message");
@@ -106,21 +105,21 @@ public sealed class BasicAnalyzerHostTests : TestBase
         var list = new List<Diagnostic>();
         var bar = analyzerReferences.AsBasicAnalyzerReference();
         _ = bar.GetGenerators(LanguageNames.CSharp, list);
-        Assert.Equal([diagnostic], list);
+        AssertEx.SequenceEqual([diagnostic], list);
         list.Clear();
         _ = bar.GetAnalyzers(LanguageNames.CSharp, list);
-        Assert.Empty(list);
+        Assert.IsEmpty(list);
     }
 
 #if NETFRAMEWORK
-    [Fact]
+    [TestMethod]
     public void InMemory()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath, BasicAnalyzerKind.InMemory);
         var data = reader.ReadCompilationData(0);
         var host = (BasicAnalyzerHostInMemory)data.BasicAnalyzerHost;
-        Assert.NotEmpty(host.AnalyzerReferences);
-        Assert.Throws<PlatformNotSupportedException>(() => host.Loader.LoadFromAssemblyName(typeof(BasicAnalyzerHost).Assembly.GetName()));
+        Assert.IsNotEmpty(host.AnalyzerReferences);
+        Assert.ThrowsExactly<PlatformNotSupportedException>(() => host.Loader.LoadFromAssemblyName(typeof(BasicAnalyzerHost).Assembly.GetName()));
     }
 #endif
 }

@@ -10,18 +10,18 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class ExportUtilTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public ExportUtilTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(ExportUtilTests))
+    public ExportUtilTests()
+        : base(nameof(ExportUtilTests))
     {
-        Fixture = fixture;
     }
 
     private void TestExportRsp(
@@ -34,7 +34,7 @@ public sealed class ExportUtilTests : TestBase
         var binlogFilePath = Path.Combine(RootDirectory, "msbuild.binlog");
         var compilerLogFilePath = Path.Combine(scratchDir.DirectoryPath, "build.complog");
         var diagnosticList = CompilerLogUtil.ConvertBinaryLog(binlogFilePath, compilerLogFilePath);
-        Assert.Empty(diagnosticList);
+        Assert.IsEmpty(diagnosticList);
 
         // Now that we've converted to a compiler log delete all the original project code. This
         // ensures our builds below don't succeed because old files are being referenced
@@ -118,14 +118,14 @@ public sealed class ExportUtilTests : TestBase
                 testOutputHelper.WriteLine(buildResult.StandardOut);
                 testOutputHelper.WriteLine(buildResult.StandardError);
                 verifyBuildResult?.Invoke(buildResult);
-                Assert.True(buildResult.Succeeded, $"Cannot build {compilerCall.ProjectFileName}: {buildResult.StandardOut}");
+                Assert.IsTrue(buildResult.Succeeded, $"Cannot build {compilerCall.ProjectFileName}: {buildResult.StandardOut}");
             }
 
             // Ensure that full paths aren't getting written out to the RSP file. That makes the
             // build non-xcopyable.
             foreach (var line in File.ReadAllLines(Path.Combine(tempDir.DirectoryPath, "build.rsp")))
             {
-                Assert.False(line.Contains(tempDir.DirectoryPath, StringComparison.OrdinalIgnoreCase), $"Has full path: {line}");
+                Assert.IsFalse(line.Contains(tempDir.DirectoryPath, StringComparison.OrdinalIgnoreCase), $"Has full path: {line}");
             }
 
             verifyExportCallback?.Invoke(tempDir.DirectoryPath);
@@ -133,11 +133,11 @@ public sealed class ExportUtilTests : TestBase
 
         if (expectedCount is { } ec)
         {
-            Assert.Equal(ec, count);
+            Assert.AreEqual(ec, count);
         }
         else
         {
-            Assert.True(count > 0);
+            Assert.IsTrue(count > 0);
         }
     }
 
@@ -153,41 +153,41 @@ public sealed class ExportUtilTests : TestBase
         exportUtil.ExportSolution(tempDir.DirectoryPath);
 
         var solutionFile = Path.Combine(tempDir.DirectoryPath, "export.slnx");
-        Assert.True(File.Exists(solutionFile));
+        Assert.IsTrue(File.Exists(solutionFile));
 
         var result = ProcessUtil.Run("dotnet", $"build \"{solutionFile}\"");
         verifyBuildResult?.Invoke(result);
         testOutputHelper.WriteLine(result.StandardOut);
         testOutputHelper.WriteLine(result.StandardError);
-        Assert.True(result.Succeeded, $"Build failed: {result.StandardOut}");
+        Assert.IsTrue(result.Succeeded, $"Build failed: {result.StandardOut}");
     }
 
     internal static void AssertNoConfigFilesOnDisk(string directory)
     {
         var allFiles = Directory.GetFiles(directory, "*", SearchOption.AllDirectories);
-        Assert.DoesNotContain(allFiles, f => f.EndsWith(".ruleset", PathUtil.Comparison));
-        Assert.DoesNotContain(allFiles, f => f.EndsWith(".editorconfig", PathUtil.Comparison));
-        Assert.DoesNotContain(allFiles, f => Path.GetFileName(f) == "additional.txt");
+        Assert.IsFalse(allFiles.Any(f => f.EndsWith(".ruleset", PathUtil.Comparison)));
+        Assert.IsFalse(allFiles.Any(f => f.EndsWith(".editorconfig", PathUtil.Comparison)));
+        Assert.IsFalse(allFiles.Any(f => Path.GetFileName(f) == "additional.txt"));
     }
 
     internal static void AssertNoConfigOptionsInRsp(string[] rspLines)
     {
-        Assert.DoesNotContain(rspLines, l => l.StartsWith("/ruleset:", StringComparison.Ordinal));
-        Assert.DoesNotContain(rspLines, l => l.StartsWith("/additionalfile:", StringComparison.Ordinal));
-        Assert.DoesNotContain(rspLines, l => l.StartsWith("/analyzerconfig:", StringComparison.Ordinal));
+        Assert.IsFalse(rspLines.Any(l => l.StartsWith("/ruleset:", StringComparison.Ordinal)));
+        Assert.IsFalse(rspLines.Any(l => l.StartsWith("/additionalfile:", StringComparison.Ordinal)));
+        Assert.IsFalse(rspLines.Any(l => l.StartsWith("/analyzerconfig:", StringComparison.Ordinal)));
     }
 
     /// <summary>
     /// Make sure that generated files are put into the generated directory
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void GeneratedText()
     {
         TestExportRsp(Fixture.Console.Value.CompilerLogPath, 1, verifyExportCallback: tempPath =>
         {
             var generatedPath = Path.Combine(tempPath, "generated");
             var files = Directory.GetFiles(generatedPath, "*.cs", SearchOption.AllDirectories);
-            Assert.NotEmpty(files);
+            Assert.IsNotEmpty(files);
         }, runBuild: false);
     }
 
@@ -195,7 +195,7 @@ public sealed class ExportUtilTests : TestBase
     /// Make sure the rsp file has the expected structure when we exclude analyzers from the
     /// export.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void GeneratedTextExcludeAnalyzers()
     {
         TestExportRsp(Fixture.Console.Value.CompilerLogPath, 1, ExportOptions.ExcludeAnalyzers, verifyExportCallback: tempPath =>
@@ -204,24 +204,24 @@ public sealed class ExportUtilTests : TestBase
             var foundPath = false;
             foreach (var line in File.ReadAllLines(rspPath))
             {
-                Assert.DoesNotContain("/analyzer:", line);
+                Assert.IsFalse(line.Contains("/analyzer:"));
                 if (line.Contains("RegexGenerator.g.cs") && !line.StartsWith("/"))
                 {
                     foundPath = true;
                 }
             }
 
-            Assert.True(foundPath);
+            Assert.IsTrue(foundPath);
 
             var analyzers = Directory.GetFiles(Path.Combine(tempPath, "analyzers"), "*.dll", SearchOption.AllDirectories).ToList();
-            Assert.Empty(analyzers);
+            Assert.IsEmpty(analyzers);
         }, runBuild: false);
     }
 
     /// <summary>
     /// Make sure that global configs get their full paths mapped to the new location on disk
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void ExportedAnalyzersAreNotR2R()
     {
         using var reader = CompilerLogReader.Create(
@@ -242,12 +242,12 @@ public sealed class ExportUtilTests : TestBase
             }
 
             var dlls = Directory.GetFiles(analyzerDir, "*.dll", SearchOption.AllDirectories);
-            Assert.NotEmpty(dlls);
+            Assert.IsNotEmpty(dlls);
 
             foreach (var dll in dlls)
             {
                 var bytes = File.ReadAllBytes(dll);
-                Assert.False(
+                Assert.IsFalse(
                     R2RUtil.IsReadyToRun(bytes),
                     $"Exported analyzer {Path.GetFileName(dll)} should not contain R2R native code");
             }
@@ -257,7 +257,7 @@ public sealed class ExportUtilTests : TestBase
     /// <summary>
     /// Make sure that global configs get their full paths mapped to the new location on disk
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void GlobalConfigMapsPaths()
     {
         TestExportRsp(Fixture.ConsoleComplex.Value.CompilerLogPath, expectedCount: 1, verifyExportCallback: void (string path) =>
@@ -277,17 +277,17 @@ public sealed class ExportUtilTests : TestBase
                 }
             }
 
-            Assert.True(found);
+            Assert.IsTrue(found);
         }, runBuild: true);
     }
 
-    [Fact]
+    [TestMethod]
     public void ConsoleMultiTarget()
     {
         TestExportRsp(Fixture.ClassLibMulti.Value.CompilerLogPath, expectedCount: 2, runBuild: false);
     }
 
-    [Fact]
+    [TestMethod]
     public void ConsoleWithRuleset()
     {
         TestExportRsp(Fixture.ConsoleComplex.Value.CompilerLogPath, expectedCount: 1, verifyExportCallback: void (string path) =>
@@ -303,11 +303,11 @@ public sealed class ExportUtilTests : TestBase
                 }
             }
 
-            Assert.True(found);
+            Assert.IsTrue(found);
         }, runBuild: false);
     }
 
-    [Fact]
+    [TestMethod]
     public void ConsoleComplexExcludeConfigs()
     {
         TestExportRsp(Fixture.ConsoleComplex.Value.CompilerLogPath, expectedCount: 1, exportOptions: ExportOptions.ExcludeAll, verifyExportCallback: void (string path) =>
@@ -322,7 +322,7 @@ public sealed class ExportUtilTests : TestBase
     /// Make sure that we can round trip a /link argument. That is a reference that we are embedding
     /// interop types for.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void ConsoleWithLink()
     {
         var piaInfo = LibraryUtil.GetSimplePia();
@@ -337,7 +337,7 @@ public sealed class ExportUtilTests : TestBase
             builder.AddFromDisk(compilerCall, arguments);
 
             var commandLineArgs = BinaryLogUtil.ReadCommandLineArgumentsUnsafe(compilerCall, arguments);
-            Assert.True(commandLineArgs.MetadataReferences.Any(x => x.Properties.EmbedInteropTypes));
+            Assert.IsTrue(commandLineArgs.MetadataReferences.Any(x => x.Properties.EmbedInteropTypes));
         });
 
         TestExportRsp(TestOutputHelper, reader, expectedCount: 1, verifyExportCallback: tempPath =>
@@ -349,41 +349,41 @@ public sealed class ExportUtilTests : TestBase
                 if (line.StartsWith("/link:", StringComparison.Ordinal))
                 {
                     foundPath = true;
-                    Assert.Equal($@"/link:ref{Path.DirectorySeparatorChar}{piaInfo.FileName}", line);
+                    Assert.AreEqual($@"/link:ref{Path.DirectorySeparatorChar}{piaInfo.FileName}", line);
                 }
             }
 
-            Assert.True(foundPath);
+            Assert.IsTrue(foundPath);
         }, runBuild: true);
     }
 
-    [Fact]
+    [TestMethod]
     public void StrongNameKey()
     {
         TestExportRsp(Fixture.ConsoleSigned.Value.CompilerLogPath, expectedCount: 1, runBuild: false);
     }
 
 #if NET
-    [Fact]
+    [TestMethod]
     public void ExportAll()
     {
         using var reader = CompilerLogReader.Create(Fixture.ClassLibMulti.Value.CompilerLogPath);
         var exportUtil = new ExportUtil(reader, ExportOptions.ExcludeAnalyzers);
         exportUtil.ExportAll(RootDirectory, SdkUtil.GetSdkCompilerDirectories());
-        Assert.True(Directory.Exists(Path.Combine(RootDirectory, "0")));
-        Assert.True(Directory.Exists(Path.Combine(RootDirectory, "1")));
+        Assert.IsTrue(Directory.Exists(Path.Combine(RootDirectory, "0")));
+        Assert.IsTrue(Directory.Exists(Path.Combine(RootDirectory, "1")));
     }
 
-    [Fact]
+    [TestMethod]
     public void ExportAllBadPath()
     {
         using var reader = CompilerLogReader.Create(Fixture.ClassLibMulti.Value.CompilerLogPath);
         var exportUtil = new ExportUtil(reader, ExportOptions.ExcludeAnalyzers);
-        Assert.Throws<ArgumentException>(() => exportUtil.ExportAll(@"relative/path", SdkUtil.GetSdkCompilerDirectories()));
+        Assert.ThrowsExactly<ArgumentException>(() => exportUtil.ExportAll(@"relative/path", SdkUtil.GetSdkCompilerDirectories()));
     }
 #endif
 
-    [Fact]
+    [TestMethod]
     public void ExportWithUnsafeOption()
     {
         RunDotNet("new console --name example --output .");
@@ -411,7 +411,7 @@ public sealed class ExportUtilTests : TestBase
         var binlog = Path.Combine(RootDirectory, "msbuild.binlog");
         var complog = Path.Combine(RootDirectory, "msbuild.complog");
         var result = CompilerLogUtil.TryConvertBinaryLog(binlog, complog);
-        Assert.True(result.Succeeded);
+        Assert.IsTrue(result.Succeeded);
 
         TestExportRsp(
             compilerLogFilePath: complog,
@@ -424,7 +424,7 @@ public sealed class ExportUtilTests : TestBase
     /// <c>/noconfig</c> should not be part of <c>.rsp</c> files
     /// (the compiler gives a warning if it is and ignores the option).
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void ExportNoconfig()
     {
         RunDotNet("new console --name example --output .");
@@ -433,7 +433,7 @@ public sealed class ExportUtilTests : TestBase
         var binlog = Path.Combine(RootDirectory, "msbuild.binlog");
         var complog = Path.Combine(RootDirectory, "msbuild.complog");
         var result = CompilerLogUtil.TryConvertBinaryLog(binlog, complog);
-        Assert.True(result.Succeeded);
+        Assert.IsTrue(result.Succeeded);
 
         TestExportRsp(
             compilerLogFilePath: complog,
@@ -443,11 +443,11 @@ public sealed class ExportUtilTests : TestBase
             verifyBuildResult: static result =>
             {
                 // warning CS2023: Ignoring /noconfig option because it was specified in a response file
-                Assert.DoesNotContain("CS2023", result.StandardOut);
+                Assert.IsFalse(result.StandardOut.Contains("CS2023"));
             });
     }
 
-    [Fact]
+    [TestMethod]
     public void ExportWithErrorLog()
     {
         RunDotNet("new console --name example --output .");
@@ -456,7 +456,7 @@ public sealed class ExportUtilTests : TestBase
         TestExportRsp(1);
     }
 
-    [Fact]
+    [TestMethod]
     public void Export_Subdir()
     {
         var proj = Path.Combine(RootDirectory, "src", "project");
@@ -486,7 +486,7 @@ public sealed class ExportUtilTests : TestBase
         TestExportRsp(1);
     }
 
-    [Fact]
+    [TestMethod]
     public void EmbedLineInsideProject()
     {
         // Relative
@@ -494,7 +494,7 @@ public sealed class ExportUtilTests : TestBase
         EmbedLineCore("content.txt");
     }
 
-    [Fact]
+    [TestMethod]
     public void ExportRsp1()
     {
         var args = new[]
@@ -507,7 +507,7 @@ public sealed class ExportUtilTests : TestBase
 
         using var writer = new StringWriter();
         ExportUtil.ExportRsp(args, writer);
-        Assert.Equal("""
+        Assert.AreEqual("""
             "blah .cs"
             /r:blah .cs
             "a b.cs"
@@ -517,10 +517,10 @@ public sealed class ExportUtilTests : TestBase
 
         writer.GetStringBuilder().Length = 0;
         ExportUtil.ExportRsp(args, writer, singleLine: true);
-        Assert.Equal(@"""blah .cs"" /r:blah .cs ""a b.cs"" ab.cs", writer.ToString());
+        Assert.AreEqual(@"""blah .cs"" /r:blah .cs ""a b.cs"" ab.cs", writer.ToString());
     }
 
-    [Fact]
+    [TestMethod]
     public void ExportRsp2()
     {
         var args = new[]
@@ -531,15 +531,15 @@ public sealed class ExportUtilTests : TestBase
 
         using var writer = new StringWriter();
         ExportUtil.ExportRsp(args, writer);
-        Assert.Equal("""
+        Assert.AreEqual("""
             blah.cs
             /embed:"c:\blah\a,b=net472.cs"
 
             """, writer.ToString());
     }
 
-    [Theory]
-    [MemberData(nameof(GetMissingFileArguments))]
+    [TestMethod]
+    [DynamicData(nameof(GetMissingFileArguments), typeof(TestBase))]
     public void MissingFiles(string? option, string fileName, bool _)
     {
         var diagnostics = new List<string>();
@@ -550,12 +550,12 @@ public sealed class ExportUtilTests : TestBase
             x => x.ProjectFileName == "console.csproj",
             (c, a) => (c, [..a, $"{prefix}{filePath}"]),
             diagnostics: diagnostics);
-        Assert.Equal([RoslynUtil.GetDiagnosticMissingFile(filePath)], diagnostics);
+        AssertEx.SequenceEqual([RoslynUtil.GetDiagnosticMissingFile(filePath)], diagnostics);
 
         using var writer = new StringWriter();
         var compilerCall = reader.ReadCompilerCall(0);
         ExportUtil.ExportRsp(reader.ReadArguments(compilerCall), writer);
-        Assert.Contains(fileName, writer.ToString());
+        StringAssert.Contains(writer.ToString(), fileName);
 
 #if NET
         using var scratchDir = new TempDir("export test");
@@ -564,7 +564,7 @@ public sealed class ExportUtilTests : TestBase
 #endif
     }
 
-    [Fact]
+    [TestMethod]
     public void ContentBuilder_NormalizePathNull()
     {
         using var temp = new TempDir();
@@ -574,11 +574,11 @@ public sealed class ExportUtilTests : TestBase
             originalSourceDirectory: src,
             projectDirectory: src,
             PathNormalizationUtil.Empty);
-        Assert.Null(builder.NormalizePath(null));
+        Assert.IsNull(builder.NormalizePath(null));
     }
 
 #if NET
-    [Fact]
+    [TestMethod]
     public void ExportCrossPlatformLog()
     {
         var isWindows = OperatingSystem.IsWindows();
@@ -586,23 +586,23 @@ public sealed class ExportUtilTests : TestBase
         TestExportRsp(logData.CompilerLogPath, expectedCount: 1, runBuild: true, verifyExportCallback: tempPath =>
         {
             var allCsPaths = Directory.GetFiles(Path.Join(tempPath, "src"), "*.cs", SearchOption.AllDirectories);
-            Assert.NotEmpty(allCsPaths);
+            Assert.IsNotEmpty(allCsPaths);
             foreach (var csPath in allCsPaths)
             {
                 if (isWindows)
                 {
-                    Assert.DoesNotContain('/', csPath);
+                    Assert.IsFalse(csPath.Contains('/'));
                 }
                 else
                 {
-                    Assert.DoesNotContain('\\', csPath);
+                    Assert.IsFalse(csPath.Contains('\\'));
                 }
             }
         });
     }
 #endif
 
-    [Fact]
+    [TestMethod]
     public void ExportSolutionBasic()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
@@ -613,7 +613,7 @@ public sealed class ExportUtilTests : TestBase
 
         // Verify solution file exists
         var solutionFile = Path.Combine(tempDir.DirectoryPath, "export.slnx");
-        Assert.True(File.Exists(solutionFile), "Solution file should exist");
+        Assert.IsTrue(File.Exists(solutionFile), "Solution file should exist");
 
         // Verify solution file format with complete content
         var solutionContent = File.ReadAllText(solutionFile);
@@ -622,21 +622,21 @@ public sealed class ExportUtilTests : TestBase
               <Project Path="console-{{TestUtil.TestTargetFramework}}/console-{{TestUtil.TestTargetFramework}}.csproj" />
             </Solution>
             """;
-        Assert.Equal(expectedSolution, solutionContent.Trim());
+        Assert.AreEqual(expectedSolution, solutionContent.Trim());
 
         // Verify references directory exists
         var referencesDir = Path.Combine(tempDir.DirectoryPath, "references");
-        Assert.True(Directory.Exists(referencesDir), "References directory should exist");
+        Assert.IsTrue(Directory.Exists(referencesDir), "References directory should exist");
 
         // Verify project directory and files exist
         var projectDirs = Directory.GetDirectories(tempDir.DirectoryPath)
             .Where(d => !Path.GetFileName(d).Equals("references", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        Assert.NotEmpty(projectDirs);
+        Assert.IsNotEmpty(projectDirs);
 
         var projectDir = projectDirs[0];
         var projectFiles = Directory.GetFiles(projectDir, "*.csproj");
-        Assert.NotEmpty(projectFiles);
+        Assert.IsNotEmpty(projectFiles);
 
         var projectFile = projectFiles[0];
         var projectContent = File.ReadAllText(projectFile);
@@ -656,13 +656,13 @@ public sealed class ExportUtilTests : TestBase
 
             </Project>
             """;
-        Assert.Equal(expectedProject, projectContent.Trim());
+        Assert.AreEqual(expectedProject, projectContent.Trim());
 
         // Verify source files were copied
-        Assert.NotEmpty(Directory.GetFiles(projectDir, "*.cs"));
+        Assert.IsNotEmpty(Directory.GetFiles(projectDir, "*.cs"));
     }
 
-    [Fact]
+    [TestMethod]
     public void ExportSolutionBasicReferences()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
@@ -671,10 +671,10 @@ public sealed class ExportUtilTests : TestBase
             .ReadAllReferenceData(compilerCall)
             .Single(x => x.FileName == "Microsoft.CSharp.dll");
         TestOutputHelper.WriteLine($"Testing reference {csharpReference.FilePath} for target framework {compilerCall.TargetFramework}");
-        Assert.True(ExportUtil.IsFrameworkReference(csharpReference.FilePath, compilerCall.TargetFramework));
+        Assert.IsTrue(ExportUtil.IsFrameworkReference(csharpReference.FilePath, compilerCall.TargetFramework));
     }
 
-    [Fact]
+    [TestMethod]
     public void ExportSolutionWithMultiTarget()
     {
         TestOutputHelper.WriteLine($"Testing multi-target project export from {Fixture.ClassLibMulti.Value.CompilerLogPath}");
@@ -687,7 +687,7 @@ public sealed class ExportUtilTests : TestBase
 
         // Verify solution file exists
         var solutionFile = Path.Combine(tempDir.DirectoryPath, "export.slnx");
-        Assert.True(File.Exists(solutionFile), "Solution file should exist");
+        Assert.IsTrue(File.Exists(solutionFile), "Solution file should exist");
 
         var solutionContent = File.ReadAllText(solutionFile);
         TestOutputHelper.WriteLine("Solution content:");
@@ -700,10 +700,10 @@ public sealed class ExportUtilTests : TestBase
               <Project Path="classlibmulti-{TestUtil.TestTargetFramework}/classlibmulti-{TestUtil.TestTargetFramework}.csproj" />
             </Solution>
             """;
-        Assert.Equal(expectedSolution, solutionContent.Trim());
+        Assert.AreEqual(expectedSolution, solutionContent.Trim());
     }
 
-    [Fact]
+    [TestMethod]
     public void ExportSolutionValidateFrameworkReferencesFiltered()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
@@ -714,7 +714,7 @@ public sealed class ExportUtilTests : TestBase
 
         // Find the project file
         var projectFiles = Directory.GetFiles(tempDir.DirectoryPath, "*.csproj", SearchOption.AllDirectories);
-        Assert.NotEmpty(projectFiles);
+        Assert.IsNotEmpty(projectFiles);
 
         var projectContent = File.ReadAllText(projectFiles[0]);
 
@@ -732,10 +732,10 @@ public sealed class ExportUtilTests : TestBase
 
             </Project>
             """;
-        Assert.Equal(expectedProject, projectContent.Trim());
+        Assert.AreEqual(expectedProject, projectContent.Trim());
     }
 
-    [Fact]
+    [TestMethod]
     public void ExportSolutionExcludeConfigs()
     {
         using var reader = CompilerLogReader.Create(Fixture.ConsoleComplex.Value.CompilerLogPath);
@@ -746,7 +746,7 @@ public sealed class ExportUtilTests : TestBase
 
         // Verify project file has no config-related items
         var projectFiles = Directory.GetFiles(tempDir.DirectoryPath, "*.csproj", SearchOption.AllDirectories);
-        Assert.Single(projectFiles);
+        Assert.ContainsSingle(projectFiles);
 
         var projectContent = File.ReadAllText(projectFiles[0]);
         var expectedProject = $$"""
@@ -762,21 +762,21 @@ public sealed class ExportUtilTests : TestBase
 
             </Project>
             """;
-        Assert.Equal(expectedProject, projectContent.Trim());
+        Assert.AreEqual(expectedProject, projectContent.Trim());
 
         AssertNoConfigFilesOnDisk(tempDir.DirectoryPath);
     }
 
-    [Fact]
+    [TestMethod]
     public void ExportSolutionNonRootedPath()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
         var exportUtil = new ExportUtil(reader, ExportOptions.ExcludeAnalyzers);
 
-        Assert.Throws<ArgumentException>(() => exportUtil.ExportSolution("relative-path"));
+        Assert.ThrowsExactly<ArgumentException>(() => exportUtil.ExportSolution("relative-path"));
     }
 
-    [Fact]
+    [TestMethod]
     public void ExportSolutionWithPredicate()
     {
         using var reader = CompilerLogReader.Create(Fixture.ClassLibMulti.Value.CompilerLogPath);
@@ -791,15 +791,15 @@ public sealed class ExportUtilTests : TestBase
               <Project Path="classlibmulti-{TestUtil.TestTargetFramework}/classlibmulti-{TestUtil.TestTargetFramework}.csproj" />
             </Solution>
             """;
-        Assert.Equal(expectedSolution, solutionContent.Trim());
+        Assert.AreEqual(expectedSolution, solutionContent.Trim());
 
         var projectDirs = Directory.GetDirectories(tempDir.DirectoryPath)
             .Where(d => !Path.GetFileName(d).Equals("references", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        Assert.Single(projectDirs);
+        Assert.ContainsSingle(projectDirs);
     }
 
-    [Fact]
+    [TestMethod]
     public void ExportSolutionWithAliasReference()
     {
         using var reader = CompilerLogReader.Create(Fixture.ConsoleWithAliasReference.Value.CompilerLogPath);
@@ -812,13 +812,13 @@ public sealed class ExportUtilTests : TestBase
         var consoleProject = projectFiles.Single(p => Path.GetFileName(p).Contains("console-with-alias-reference"));
         var projectContent = File.ReadAllText(consoleProject);
 
-        Assert.Contains("<Aliases>Util</Aliases>", projectContent);
-        Assert.Contains("<ProjectReference", projectContent);
+        StringAssert.Contains(projectContent, "<Aliases>Util</Aliases>");
+        StringAssert.Contains(projectContent, "<ProjectReference");
     }
 
-    [Theory]
-    [InlineData(ExportOptions.ExcludeAnalyzers)]
-    [InlineData(ExportOptions.None)]
+    [TestMethod]
+    [DataRow(ExportOptions.ExcludeAnalyzers)]
+    [DataRow(ExportOptions.None)]
     public void ExportSolutionNullTargetFramework(ExportOptions exportOptions)
     {
         using var reader = ChangeCompilerCall(
@@ -838,9 +838,9 @@ public sealed class ExportUtilTests : TestBase
         TestExportSolution(TestOutputHelper, reader, exportOptions);
     }
 
-    [Theory]
-    [InlineData(ExportOptions.ExcludeAnalyzers)]
-    [InlineData(ExportOptions.None)]
+    [TestMethod]
+    [DataRow(ExportOptions.ExcludeAnalyzers)]
+    [DataRow(ExportOptions.None)]
     public void ExportSolutionWithAlias(ExportOptions exportOptions)
     {
         using var reader = ChangeCompilerCall(
@@ -874,7 +874,7 @@ public sealed class ExportUtilTests : TestBase
     [WindowsFact]
     public void ExportRsp_NetModule()
     {
-        Assert.NotNull(Fixture.ConsoleWithNetModule);
+        Assert.IsNotNull(Fixture.ConsoleWithNetModule);
         TestExportRsp(
             Fixture.ConsoleWithNetModule.Value.CompilerLogPath,
             expectedCount: 1,
@@ -884,7 +884,7 @@ public sealed class ExportUtilTests : TestBase
                 var refFiles = Directory.GetFiles(refDir, "*.*");
 
                 // The netmodule files should be on disk
-                Assert.True(refFiles.Length > 0);
+                Assert.IsTrue(refFiles.Length > 0);
 
                 // Read the RSP file and verify implicit refs are not in /reference: args
                 var rspFile = Path.Combine(tempPath, "build.rsp");
@@ -898,9 +898,9 @@ public sealed class ExportUtilTests : TestBase
                 {
                     var fileName = implicitRef.FileName;
                     // The implicit ref should not appear as a /reference: argument
-                    Assert.DoesNotContain($"/reference:{fileName}", rspContent, StringComparison.OrdinalIgnoreCase);
+                    Assert.IsFalse(rspContent.Contains($"/reference:{fileName}", StringComparison.OrdinalIgnoreCase));
                     // But the file should exist on disk
-                    Assert.True(File.Exists(Path.Combine(refDir, fileName)));
+                    Assert.IsTrue(File.Exists(Path.Combine(refDir, fileName)));
                 }
             },
             runBuild: false);
@@ -909,7 +909,7 @@ public sealed class ExportUtilTests : TestBase
     [WindowsFact]
     public void ExportRsp_ExplicitModule()
     {
-        Assert.NotNull(Fixture.ConsoleWithExplicitModule);
+        Assert.IsNotNull(Fixture.ConsoleWithExplicitModule);
         TestExportRsp(
             Fixture.ConsoleWithExplicitModule.Value.CompilerLogPath,
             expectedCount: 1,
@@ -919,7 +919,7 @@ public sealed class ExportUtilTests : TestBase
                 var rspContent = File.ReadAllText(rspFile);
 
                 // The RSP should contain /addmodule: for the explicit module
-                Assert.Contains("/addmodule:", rspContent, StringComparison.OrdinalIgnoreCase);
+                Assert.IsTrue(rspContent.Contains("/addmodule:", StringComparison.OrdinalIgnoreCase));
 
                 // The RSP should NOT contain /reference: for the module
                 using var reader = CompilerLogReader.Create(Fixture.ConsoleWithExplicitModule!.Value.CompilerLogPath);
@@ -928,33 +928,33 @@ public sealed class ExportUtilTests : TestBase
                     .Where(r => r.Kind == MetadataImageKind.Module && !r.IsImplicit);
                 foreach (var moduleRef in moduleRefs)
                 {
-                    Assert.DoesNotContain($"/reference:{moduleRef.FileName}", rspContent, StringComparison.OrdinalIgnoreCase);
+                    Assert.IsFalse(rspContent.Contains($"/reference:{moduleRef.FileName}", StringComparison.OrdinalIgnoreCase));
                 }
             },
             runBuild: false);
     }
 
     [WindowsTheory]
-    [InlineData(true, "net9.0", new[] { @"C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\9.0.0\ref\net9.0\System.Runtime.dll" })]
-    [InlineData(true, "net8.0", new[] { @"C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\9.0.0\ref\net9.0\System.Runtime.dll" })]
-    [InlineData(true, "net9.0", new[] { @"C:\Program Files\dotnet\shared\Microsoft.NETCore.App\9.0.0\System.Runtime.dll" })]
-    [InlineData(true, "net8.0", new[] { @"C:\Program Files\dotnet\shared\Microsoft.NETCore.App\9.0.0\System.Runtime.dll" })]
-    [InlineData(true, "net9.0", new[] { @"C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\9.0.0\ref\net9.0\WindowsBase.dll" })]
-    [InlineData(false, "net9.0", new[] { @"C:\Users\user\.nuget\packages\newtonsoft.json\13.0.1\lib\net6.0\Newtonsoft.Json.dll" })]
-    [InlineData(false, "net9.0", new[] { @"C:\src\MyProject\bin\Debug\net9.0\MyProject.dll" })]
-    [InlineData(false, null, new[] { @"C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\9.0.0\ref\net9.0\System.Runtime.dll" })]
-    [InlineData(false, "", new[] { @"C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\9.0.0\ref\net9.0\System.Runtime.dll" })]
-    [InlineData(false, "net9.0", new[] { @"C:\src\packs-tool\bin\Debug\net9.0\packs-tool.dll" })]
-    [InlineData(false, "net9.0", new[] { @"C:\src\shared-lib\bin\Debug\net9.0\shared-lib.dll" })]
-    [InlineData(true, "net9.0", new[] { @"C:\Users\runner\.nuget\packages\microsoft.netcore.app.ref\9.0.12\ref\net9.0\Microsoft.CSharp.dll" })]
-    [InlineData(true, "net8.0", new[] { @"C:\Users\runner\.nuget\packages\microsoft.netcore.app.ref\8.0.5\ref\net8.0\System.Runtime.dll" })]
-    [InlineData(false, "net8.0", new[] { @"C:\Users\runner\.nuget\packages\microsoft.netcore.app.ref\9.0.12\ref\net9.0\Microsoft.CSharp.dll" })]
-    [InlineData(false, "net9.0", new[] { @"C:\Users\runner\.nuget\packages\some.other.package\1.0.0\ref\net9.0\Something.dll" })]
+    [DataRow(true, "net9.0", new[] { @"C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\9.0.0\ref\net9.0\System.Runtime.dll" })]
+    [DataRow(true, "net8.0", new[] { @"C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\9.0.0\ref\net9.0\System.Runtime.dll" })]
+    [DataRow(true, "net9.0", new[] { @"C:\Program Files\dotnet\shared\Microsoft.NETCore.App\9.0.0\System.Runtime.dll" })]
+    [DataRow(true, "net8.0", new[] { @"C:\Program Files\dotnet\shared\Microsoft.NETCore.App\9.0.0\System.Runtime.dll" })]
+    [DataRow(true, "net9.0", new[] { @"C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\9.0.0\ref\net9.0\WindowsBase.dll" })]
+    [DataRow(false, "net9.0", new[] { @"C:\Users\user\.nuget\packages\newtonsoft.json\13.0.1\lib\net6.0\Newtonsoft.Json.dll" })]
+    [DataRow(false, "net9.0", new[] { @"C:\src\MyProject\bin\Debug\net9.0\MyProject.dll" })]
+    [DataRow(false, null, new[] { @"C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\9.0.0\ref\net9.0\System.Runtime.dll" })]
+    [DataRow(false, "", new[] { @"C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\9.0.0\ref\net9.0\System.Runtime.dll" })]
+    [DataRow(false, "net9.0", new[] { @"C:\src\packs-tool\bin\Debug\net9.0\packs-tool.dll" })]
+    [DataRow(false, "net9.0", new[] { @"C:\src\shared-lib\bin\Debug\net9.0\shared-lib.dll" })]
+    [DataRow(true, "net9.0", new[] { @"C:\Users\runner\.nuget\packages\microsoft.netcore.app.ref\9.0.12\ref\net9.0\Microsoft.CSharp.dll" })]
+    [DataRow(true, "net8.0", new[] { @"C:\Users\runner\.nuget\packages\microsoft.netcore.app.ref\8.0.5\ref\net8.0\System.Runtime.dll" })]
+    [DataRow(false, "net8.0", new[] { @"C:\Users\runner\.nuget\packages\microsoft.netcore.app.ref\9.0.12\ref\net9.0\Microsoft.CSharp.dll" })]
+    [DataRow(false, "net9.0", new[] { @"C:\Users\runner\.nuget\packages\some.other.package\1.0.0\ref\net9.0\Something.dll" })]
     public void IsFrameworkReference(bool expected, string? targetFramework, string[] filePaths)
     {
         foreach (var filePath in filePaths)
         {
-            Assert.Equal(expected, ExportUtil.IsFrameworkReference(filePath, targetFramework));
+            Assert.AreEqual(expected, ExportUtil.IsFrameworkReference(filePath, targetFramework));
         }
     }
 }

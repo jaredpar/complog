@@ -1,45 +1,46 @@
 
 using Basic.CompilerLog.Util;
 using Microsoft.CodeAnalysis.CSharp;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 #if NET
 using System.Runtime.Loader;
 #endif
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class CommonUtilTests
 {
 #if NET
-    [Fact]
+    [TestMethod]
     public void GetAssemblyLoadContext()
     {
         var alc = new AssemblyLoadContext("Custom", isCollectible: true);
-        Assert.Same(alc, CommonUtil.GetAssemblyLoadContext(alc));
+        Assert.AreSame(alc, CommonUtil.GetAssemblyLoadContext(alc));
         alc.Unload();
     }
 #endif
 
-    [Fact]
+    [TestMethod]
     public void Defines()
     {
 #if NET
-        Assert.True(TestBase.IsNetCore);
-        Assert.False(TestBase.IsNetFramework);
+        Assert.IsTrue(TestBase.IsNetCore);
+        Assert.IsFalse(TestBase.IsNetFramework);
 #else
-        Assert.False(TestBase.IsNetCore);
-        Assert.True(TestBase.IsNetFramework);
+        Assert.IsFalse(TestBase.IsNetCore);
+        Assert.IsTrue(TestBase.IsNetFramework);
 #endif
     }
 
-    [Fact]
+    [TestMethod]
     public void GetCompilerLogTempDirectoryDefault()
     {
         var dir = CommonUtil.GetCompilerLogTempDirectory();
-        Assert.Equal(Path.Combine(Path.GetTempPath(), "Basic.CompilerLog"), dir);
+        Assert.AreEqual(Path.Combine(Path.GetTempPath(), "Basic.CompilerLog"), dir);
     }
 
-    [Fact]
+    [TestMethod]
     public void CleanupDeletesStaleDirectories()
     {
         var parentDir = Path.Combine(Path.GetTempPath(), "Basic.CompilerLog.Test.Cleanup", Guid.NewGuid().ToString("N"));
@@ -57,10 +58,10 @@ public sealed class CommonUtilTests
 
         CommonUtil.CleanupStaleTempDirectories(parentDir);
 
-        Assert.False(Directory.Exists(staleDir));
+        Assert.IsFalse(Directory.Exists(staleDir));
     }
 
-    [Fact]
+    [TestMethod]
     public void CleanupDeletesDirectoryWithNoLockFile()
     {
         var parentDir = Path.Combine(Path.GetTempPath(), "Basic.CompilerLog.Test.Cleanup", Guid.NewGuid().ToString("N"));
@@ -71,10 +72,10 @@ public sealed class CommonUtilTests
 
         CommonUtil.CleanupStaleTempDirectories(parentDir);
 
-        Assert.False(Directory.Exists(staleDir));
+        Assert.IsFalse(Directory.Exists(staleDir));
     }
 
-    [Fact]
+    [TestMethod]
     public void CleanupSkipsLockedDirectory()
     {
         var parentDir = Path.Combine(Path.GetTempPath(), "Basic.CompilerLog.Test.Cleanup", Guid.NewGuid().ToString("N"));
@@ -94,14 +95,14 @@ public sealed class CommonUtilTests
 
         CommonUtil.CleanupStaleTempDirectories(parentDir);
 
-        Assert.True(Directory.Exists(activeDir));
+        Assert.IsTrue(Directory.Exists(activeDir));
 
         // Cleanup
         lockStream.Dispose();
         Directory.Delete(parentDir, recursive: true);
     }
 
-    [Fact]
+    [TestMethod]
     public void CleanupDeletesLegacyLockedDirectory()
     {
         // Tests backward compat: a directory with an in-directory .lock file (old format)
@@ -114,10 +115,10 @@ public sealed class CommonUtilTests
 
         CommonUtil.CleanupStaleTempDirectories(parentDir);
 
-        Assert.False(Directory.Exists(staleDir));
+        Assert.IsFalse(Directory.Exists(staleDir));
     }
 
-    [Fact]
+    [TestMethod]
     public void CleanupSkipsLegacyLockedDirectory()
     {
         // Tests backward compat: a directory with a held in-directory .lock file (old format)
@@ -135,13 +136,13 @@ public sealed class CommonUtilTests
 
         CommonUtil.CleanupStaleTempDirectories(parentDir);
 
-        Assert.True(Directory.Exists(activeDir));
+        Assert.IsTrue(Directory.Exists(activeDir));
 
         lockStream.Dispose();
         Directory.Delete(parentDir, recursive: true);
     }
 
-    [Fact]
+    [TestMethod]
     public void CleanupNoOpWhenDirectoryDoesNotExist()
     {
         var nonExistent = Path.Combine(Path.GetTempPath(), "Basic.CompilerLog.Test.Cleanup", Guid.NewGuid().ToString("N"));

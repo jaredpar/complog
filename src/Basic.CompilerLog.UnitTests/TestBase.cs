@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Runtime.CompilerServices;
 using System.Text;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
@@ -16,14 +16,20 @@ public abstract class TestBase : IDisposable
     internal static readonly Encoding DefaultEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     private List<string> BadAssemblyLoadList { get; } = new();
-    public ITestOutputHelper TestOutputHelper { get; }
-    public ITestContextAccessor TestContextAccessor { get; }
+    private ITestOutputHelper? _testOutputHelper;
+
+    /// <summary>
+    /// Injected by MSTest before each test runs.
+    /// </summary>
+    public TestContext TestContext { get; set; } = null!;
+
+    public ITestOutputHelper TestOutputHelper => _testOutputHelper ??= new TestContextOutputHelper(TestContext);
 
     internal TempDir Root { get; }
     internal LogReaderState State { get; }
 
-    public ITestContext TestContext => TestContextAccessor.Current;
-    public CancellationToken CancellationToken => TestContext.CancellationToken;
+    public CancellationToken CancellationToken =>
+        TestContext.CancellationTokenSource is { } cts ? cts.Token : default;
     internal string RootDirectory => Root.DirectoryPath;
 
     // Have simple helpers in a real tfm (i.e. not netstandard)
@@ -151,10 +157,8 @@ public abstract class TestBase : IDisposable
         yield return ["", false];
     }
 
-    protected TestBase(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, string name)
+    protected TestBase(string name)
     {
-        TestOutputHelper = testOutputHelper;
-        TestContextAccessor = testContextAccessor;
         Root = new TempDir(name);
         State = new Util.LogReaderState(Root.NewDirectory("state"));
         AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
@@ -228,7 +232,7 @@ public abstract class TestBase : IDisposable
 
         TestOutputHelper.WriteLine(result.StandardOut);
         TestOutputHelper.WriteLine(result.StandardError);
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 
     protected void AddProjectProperty(string property, string? workingDirectory = null) =>

@@ -17,19 +17,19 @@ using System.Runtime.Loader;
 #endif
 using System.Text;
 using System.Threading.Tasks;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Task = System.Threading.Tasks.Task;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class CompilerLogReaderTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public CompilerLogReaderTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(CompilerLogReaderTests))
+    public CompilerLogReaderTests()
+        : base(nameof(CompilerLogReaderTests))
     {
-        Fixture = fixture;
     }
 
     /// <summary>
@@ -37,9 +37,9 @@ public sealed class CompilerLogReaderTests : TestBase
     /// the content of the file.
     /// </summary>
     /// <param name="template"></param>
-    [Theory]
-    [InlineData("file1.cs")]
-    [InlineData("file2.cs")]
+    [TestMethod]
+    [DataRow("file1.cs")]
+    [DataRow("file2.cs")]
     public void ContentExtraSourceFile(string fileName)
     {
         RunDotNet($"new console --name example --output .");
@@ -51,45 +51,45 @@ public sealed class CompilerLogReaderTests : TestBase
 
         using var reader = CompilerLogReader.Create(Path.Combine(RootDirectory, "msbuild.binlog"));
         var extraData = reader.ReadAllRawContent(0).Single(x => Path.GetFileName(x.FilePath) == fileName);
-        Assert.Equal("84C9FAFCF8C92F347B96D26B149295128B08B07A3C4385789FE4758A2B520FDE", extraData.ContentHash);
+        Assert.AreEqual("84C9FAFCF8C92F347B96D26B149295128B08B07A3C4385789FE4758A2B520FDE", extraData.ContentHash);
         var contentBytes = reader.GetContentBytes(extraData.Kind, extraData.ContentHash!);
-        Assert.Equal(content, DefaultEncoding.GetString(contentBytes));
+        Assert.AreEqual(content, DefaultEncoding.GetString(contentBytes));
     }
 
-    [Theory]
-    [InlineData(BasicAnalyzerKind.InMemory, true)]
-    [InlineData(BasicAnalyzerKind.OnDisk, true)]
-    [InlineData(BasicAnalyzerKind.InMemory, false)]
+    [TestMethod]
+    [DataRow(BasicAnalyzerKind.InMemory, true)]
+    [DataRow(BasicAnalyzerKind.OnDisk, true)]
+    [DataRow(BasicAnalyzerKind.InMemory, false)]
     public void CreateStream1(BasicAnalyzerKind basicAnalyzerKind, bool leaveOpen)
     {
         var stream = new FileStream(Fixture.Console.Value.CompilerLogPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         var reader = CompilerLogReader.Create(stream, basicAnalyzerKind, leaveOpen);
-        Assert.Equal(basicAnalyzerKind, reader.BasicAnalyzerKind);
+        Assert.AreEqual(basicAnalyzerKind, reader.BasicAnalyzerKind);
         reader.Dispose();
         // CanRead is the best approximation we have for checking if the stream is disposed
-        Assert.Equal(leaveOpen, stream.CanRead);
+        Assert.AreEqual(leaveOpen, stream.CanRead);
         stream.Dispose();
     }
 
-    [Theory]
-    [InlineData(BasicAnalyzerKind.InMemory, true)]
-    [InlineData(BasicAnalyzerKind.OnDisk, true)]
-    [InlineData(BasicAnalyzerKind.InMemory, false)]
+    [TestMethod]
+    [DataRow(BasicAnalyzerKind.InMemory, true)]
+    [DataRow(BasicAnalyzerKind.OnDisk, true)]
+    [DataRow(BasicAnalyzerKind.InMemory, false)]
     public void CreateStream2(BasicAnalyzerKind basicAnalyzerKind, bool leaveOpen)
     {
         var state = new LogReaderState();
         var stream = new FileStream(Fixture.Console.Value.CompilerLogPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         var reader = CompilerLogReader.Create(stream, basicAnalyzerKind, leaveOpen);
-        Assert.Equal(basicAnalyzerKind, reader.BasicAnalyzerKind);
+        Assert.AreEqual(basicAnalyzerKind, reader.BasicAnalyzerKind);
         reader.Dispose();
         // CanRead is the best approximation we have for checking if the stream is disposed
-        Assert.Equal(leaveOpen, stream.CanRead);
+        Assert.AreEqual(leaveOpen, stream.CanRead);
         stream.Dispose();
-        Assert.False(state.IsDisposed);
+        Assert.IsFalse(state.IsDisposed);
         state.Dispose();
     }
 
-    [Fact]
+    [TestMethod]
     public void CreateFromZipEmpty()
     {
         var zipFilePath = Path.Combine(RootDirectory, "empty.zip");
@@ -97,19 +97,19 @@ public sealed class CompilerLogReaderTests : TestBase
             using var fileStream = new FileStream(zipFilePath, FileMode.Create, FileAccess.Write, FileShare.None);
             using var zip = new ZipArchive(fileStream, ZipArchiveMode.Create);
         }
-        Assert.Throws<Exception>(() => CompilerLogReader.Create(zipFilePath));
+        Assert.ThrowsExactly<Exception>(() => CompilerLogReader.Create(zipFilePath));
     }
 
-    [Fact]
+    [TestMethod]
     public void CreateFromZipInvalid()
     {
         using var stream = new MemoryStream();
         stream.Write([1, 2, 3, 4, 5], 0, 0);
         stream.Position = 0;
-        Assert.Throws<CompilerLogException>(() => CompilerLogReader.Create(stream, BasicAnalyzerKind.None, leaveOpen: true));
+        Assert.ThrowsExactly<CompilerLogException>(() => CompilerLogReader.Create(stream, BasicAnalyzerKind.None, leaveOpen: true));
     }
 
-    [Fact]
+    [TestMethod]
     public void CreateFromZipOfLogfile()
     {
         var logData = Fixture.Console.Value;
@@ -122,7 +122,7 @@ public sealed class CompilerLogReaderTests : TestBase
             ZipFile(zipFilePath, logFilePath);
             var stream = CompilerLogUtil.GetOrCreateCompilerLogStream(zipFilePath);
             using var reader = CompilerLogReader.Create(stream, BasicAnalyzerKind.None, leaveOpen: false);
-            Assert.NotEmpty(reader.ReadAllCompilerCalls());
+            Assert.IsNotEmpty(reader.ReadAllCompilerCalls());
 
             void ZipFile(string zipFilePath, string filePath)
             {
@@ -135,14 +135,14 @@ public sealed class CompilerLogReaderTests : TestBase
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void CreateFromInvalidExtension()
     {
         var filePath = Root.NewFile("file.txt", "this is some content");
-        Assert.Throws<ArgumentException>(() => CompilerLogReader.Create(filePath));
+        Assert.ThrowsExactly<ArgumentException>(() => CompilerLogReader.Create(filePath));
     }
 
-    [Fact]
+    [TestMethod]
     public void GetContentBytes()
     {
         using var reader = CompilerLogReader.Create(Fixture.ConsoleComplex.Value.CompilerLogPath);
@@ -152,13 +152,13 @@ public sealed class CompilerLogReaderTests : TestBase
         foreach (var rawContent in reader.ReadAllRawContent(compilerCall, RawContentKind.AnalyzerConfig))
         {
             var bytes = reader.GetContentBytes(rawContent.Kind, rawContent.ContentHash!);
-            Assert.NotEmpty(bytes);
+            Assert.IsNotEmpty(bytes);
             any = true;
         }
-        Assert.True(any);
+        Assert.IsTrue(any);
     }
 
-    [Fact]
+    [TestMethod]
     public void GlobalConfigPathMap()
     {
         using var reader = CompilerLogReader.Create(Fixture.ConsoleComplex.Value.CompilerLogPath);
@@ -166,60 +166,61 @@ public sealed class CompilerLogReaderTests : TestBase
         var provider = (BasicAnalyzerConfigOptionsProvider)data.AnalyzerConfigOptionsProvider;
         var additionalText = data.AdditionalTexts.Single(x => x.Path.Contains("additional.txt"));
         var options = provider.GetOptions(additionalText);
-        Assert.True(options.TryGetValue("build_metadata.AdditionalFiles.FixtureKey", out var value));
-        Assert.Equal("true", value);
+        Assert.IsTrue(options.TryGetValue("build_metadata.AdditionalFiles.FixtureKey", out var value));
+        Assert.AreEqual("true", value);
     }
 
-    [Fact]
+    [TestMethod]
     public void MetadataVersion()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
-        Assert.Equal(Util.Metadata.LatestMetadataVersion, reader.MetadataVersion);
+        Assert.AreEqual(Util.Metadata.LatestMetadataVersion, reader.MetadataVersion);
     }
 
-    [Fact]
+    [TestMethod]
     public void ReadMSBuildData()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
         var data = reader.ReadMSBuildData();
-        Assert.NotNull(data);
-        Assert.NotNull(data.CommandLine);
-        Assert.False(string.IsNullOrWhiteSpace(data.CommandLine));
+        Assert.IsNotNull(data);
+        Assert.IsNotNull(data.CommandLine);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(data.CommandLine));
     }
 
-    [Theory]
-    [InlineData("MetadataVersion2.console.complog")]
+    [TestMethod]
+    [DataRow("MetadataVersion2.console.complog")]
     public void ReadMSBuildDataLegacy(string resourceName)
     {
         using var stream = ResourceLoader.GetResourceStream(resourceName);
         using var reader = CompilerLogReader.Create(stream);
         // Older logs don't have MSBuild data
-        Assert.Null(reader.ReadMSBuildData());
+        Assert.IsNull(reader.ReadMSBuildData());
     }
 
-    [Fact]
+    [TestMethod]
     public void ResourceSimpleEmbedded()
     {
         using var reader = CompilerLogReader.Create(Fixture.ConsoleComplex.Value.CompilerLogPath);
         var d = reader.ReadAllResourceData(0).Single();
-        Assert.Equal("console-complex.resource.txt", reader.ReadResourceDescription(d).GetResourceName());
+        Assert.AreEqual("console-complex.resource.txt", reader.ReadResourceDescription(d).GetResourceName());
     }
 
-    [Fact]
+    [TestMethod]
     public void KeyFileDefault()
     {
         var keyBytes = ResourceLoader.GetResourceBlob("Key.snk");
         using var reader = CompilerLogReader.Create(Fixture.ConsoleSigned.Value.CompilerLogPath);
         var data = reader.ReadCompilationData(0);
 
-        Assert.NotNull(data.CompilationOptions.CryptoKeyFile);
-        Assert.StartsWith(reader.LogReaderState.CryptoKeyFileDirectory, data.CompilationOptions.CryptoKeyFile);
-        Assert.True(keyBytes.SequenceEqual(File.ReadAllBytes(data.CompilationOptions.CryptoKeyFile)));
+        var cryptoKeyFile = data.CompilationOptions.CryptoKeyFile;
+        Assert.IsNotNull(cryptoKeyFile);
+        StringAssert.StartsWith(cryptoKeyFile, reader.LogReaderState.CryptoKeyFileDirectory);
+        Assert.IsTrue(keyBytes.SequenceEqual(File.ReadAllBytes(cryptoKeyFile)));
         reader.Dispose();
-        Assert.False(File.Exists(data.CompilationOptions.CryptoKeyFile));
+        Assert.IsFalse(File.Exists(cryptoKeyFile));
     }
 
-    [Fact]
+    [TestMethod]
     public void KeyFileCustomState()
     {
         using var tempDir = new TempDir("keyfiledir");
@@ -229,20 +230,21 @@ public sealed class CompilerLogReaderTests : TestBase
         using var reader = CompilerLogReader.Create(Fixture.ConsoleComplex.Value.CompilerLogPath, state: state);
         var data = reader.ReadCompilationData(0);
 
-        Assert.NotNull(data.CompilationOptions.CryptoKeyFile);
-        Assert.StartsWith(reader.LogReaderState.CryptoKeyFileDirectory, data.CompilationOptions.CryptoKeyFile);
-        Assert.True(keyBytes.SequenceEqual(File.ReadAllBytes(data.CompilationOptions.CryptoKeyFile)));
+        var cryptoKeyFile = data.CompilationOptions.CryptoKeyFile;
+        Assert.IsNotNull(cryptoKeyFile);
+        StringAssert.StartsWith(cryptoKeyFile, reader.LogReaderState.CryptoKeyFileDirectory);
+        Assert.IsTrue(keyBytes.SequenceEqual(File.ReadAllBytes(cryptoKeyFile)));
 
         // Reader does not own the state now and it should not clean up resources
         reader.Dispose();
-        Assert.True(File.Exists(data.CompilationOptions.CryptoKeyFile));
+        Assert.IsTrue(File.Exists(cryptoKeyFile));
 
         // State does own and it should cleanup
         state.Dispose();
-        Assert.False(File.Exists(data.CompilationOptions.CryptoKeyFile));
+        Assert.IsFalse(File.Exists(cryptoKeyFile));
     }
 
-    [Fact]
+    [TestMethod]
     public void KeyFileAssemblyName()
     {
         Go(Fixture.ConsoleComplex.Value.BinaryLogPath!);
@@ -254,28 +256,28 @@ public sealed class CompilerLogReaderTests : TestBase
             var compilerCall = reader.ReadCompilerCall(0);
             var data = reader.ReadCompilationData(compilerCall);
             var compilation = data.GetCompilationAfterGenerators(cancellationToken: CancellationToken);
-            Assert.Equal("console-complex", compilation.AssemblyName);
+            Assert.AreEqual("console-complex", compilation.AssemblyName);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void AdditionalFiles()
     {
         using var reader = CompilerLogReader.Create(Fixture.ConsoleComplex.Value.CompilerLogPath);
         var data = reader.ReadCompilationData(0);
-        Assert.Single(data.AdditionalTexts);
-        Assert.Equal("additional.txt", Path.GetFileName(data.AdditionalTexts[0].Path));
+        Assert.ContainsSingle(data.AdditionalTexts);
+        Assert.AreEqual("additional.txt", Path.GetFileName(data.AdditionalTexts[0].Path));
 
         var additionalText = data.AdditionalTexts[0]!;
         var text = additionalText.GetText(CancellationToken)!;
-        Assert.Contains("This is an additional file", text.ToString());
+        StringAssert.Contains(text.ToString(), "This is an additional file");
 
         var options = data.AnalyzerConfigOptionsProvider.GetOptions(additionalText);
-        Assert.NotNull(options);
+        Assert.IsNotNull(options);
     }
 
-    [Theory]
-    [MemberData(nameof(GetSupportedBasicAnalyzerKinds))]
+    [TestMethod]
+    [DynamicData(nameof(GetSupportedBasicAnalyzerKinds), typeof(TestBase))]
     public void AnalyzerLoadOptions(BasicAnalyzerKind basicAnalyzerKind)
     {
         RunInContext((FilePath: Fixture.Console.Value.CompilerLogPath, Kind: basicAnalyzerKind), static (testOutputHelper, state, cancellationToken) =>
@@ -283,7 +285,7 @@ public sealed class CompilerLogReaderTests : TestBase
             using var reader = CompilerLogReader.Create(state.FilePath, state.Kind);
             var data = reader.ReadCompilationData(0);
             var compilation = data.GetCompilationAfterGenerators(out var diagnostics, cancellationToken);
-            Assert.Empty(diagnostics);
+            Assert.IsEmpty(diagnostics);
             var found = false;
             foreach (var tree in compilation.SyntaxTrees)
             {
@@ -293,14 +295,14 @@ public sealed class CompilerLogReaderTests : TestBase
                     break;
                 }
             }
-            Assert.True(found);
+            Assert.IsTrue(found);
             data.BasicAnalyzerHost.Dispose();
         });
     }
 
-    [Theory]
-    [InlineData(BasicAnalyzerKind.InMemory)]
-    [InlineData(BasicAnalyzerKind.OnDisk)]
+    [TestMethod]
+    [DataRow(BasicAnalyzerKind.InMemory)]
+    [DataRow(BasicAnalyzerKind.OnDisk)]
     public void AnalyzerLoadCaching(BasicAnalyzerKind kind)
     {
         if (!BasicAnalyzerHost.IsSupported(kind))
@@ -312,15 +314,15 @@ public sealed class CompilerLogReaderTests : TestBase
         var compilerCall = reader.ReadCompilerCall(0);
         var host1 = reader.CreateBasicAnalyzerHost(compilerCall);
         var host2 = reader.CreateBasicAnalyzerHost(compilerCall);
-        Assert.Same(host1, host2);
+        Assert.AreSame(host1, host2);
         host1.Dispose();
-        Assert.True(host1.IsDisposed);
-        Assert.True(host2.IsDisposed);
+        Assert.IsTrue(host1.IsDisposed);
+        Assert.IsTrue(host2.IsDisposed);
     }
 
-    [Theory]
-    [InlineData(BasicAnalyzerKind.InMemory)]
-    [InlineData(BasicAnalyzerKind.OnDisk)]
+    [TestMethod]
+    [DataRow(BasicAnalyzerKind.InMemory)]
+    [DataRow(BasicAnalyzerKind.OnDisk)]
     public void AnalyzerLoadDispose(BasicAnalyzerKind kind)
     {
         if (!BasicAnalyzerHost.IsSupported(kind))
@@ -330,9 +332,9 @@ public sealed class CompilerLogReaderTests : TestBase
 
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath, kind);
         var data = reader.ReadCompilationData(0);
-        Assert.False(data.BasicAnalyzerHost.IsDisposed);
+        Assert.IsFalse(data.BasicAnalyzerHost.IsDisposed);
         reader.Dispose();
-        Assert.True(data.BasicAnalyzerHost.IsDisposed);
+        Assert.IsTrue(data.BasicAnalyzerHost.IsDisposed);
     }
 
 #if NET
@@ -340,7 +342,7 @@ public sealed class CompilerLogReaderTests : TestBase
     /// <summary>
     /// Ensure that diagnostics are raised when the analyzer can't properly load all of the types
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void AnalyzerDiagnostics()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath, BasicAnalyzerKind.InMemory);
@@ -354,69 +356,69 @@ public sealed class CompilerLogReaderTests : TestBase
         {
             analyzer.AsBasicAnalyzerReference().GetAnalyzers(LanguageNames.CSharp, list);
         }
-        Assert.NotEmpty(list);
+        Assert.IsNotEmpty(list);
     }
 
 #endif
 
-    [Fact]
+    [TestMethod]
     public void ProjectSingleTarget()
     {
         using var reader = CompilerLogReader.Create(Fixture.ClassLib.Value.CompilerLogPath);
         var list = reader.ReadAllCompilationData();
-        Assert.Single(list);
-        Assert.NotNull(list.Single(x => x.CompilerCall.TargetFramework == TestUtil.TestTargetFramework));
+        Assert.ContainsSingle(list);
+        Assert.IsNotNull(list.Single(x => x.CompilerCall.TargetFramework == TestUtil.TestTargetFramework));
     }
 
-    [Fact]
+    [TestMethod]
     public void ProjectMultiTarget()
     {
         using var reader = CompilerLogReader.Create(Fixture.ClassLibMulti.Value.CompilerLogPath);
         var list = reader.ReadAllCompilationData();
-        Assert.Equal(2, list.Count);
-        Assert.NotNull(list.Single(x => x.CompilerCall.TargetFramework == "net6.0"));
-        Assert.NotNull(list.Single(x => x.CompilerCall.TargetFramework == TestUtil.TestTargetFramework));
+        Assert.AreEqual(2, list.Count);
+        Assert.IsNotNull(list.Single(x => x.CompilerCall.TargetFramework == "net6.0"));
+        Assert.IsNotNull(list.Single(x => x.CompilerCall.TargetFramework == TestUtil.TestTargetFramework));
     }
 
-    [Fact]
+    [TestMethod]
     public void NoneHostGeneratedFilesInRaw()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath, BasicAnalyzerKind.None);
-        Assert.Single(reader.ReadAllRawContent(0, RawContentKind.GeneratedText));
+        Assert.ContainsSingle(reader.ReadAllRawContent(0, RawContentKind.GeneratedText));
     }
 
-    [Fact]
+    [TestMethod]
     public void NoneHostGeneratedFilesShouldBeLast()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath, BasicAnalyzerKind.None);
         var data = reader.ReadCompilationData(0);
         var tree = data.GetCompilationAfterGenerators(CancellationToken).SyntaxTrees.Last();
         var decls = tree.GetRoot(CancellationToken).DescendantNodes().OfType<ClassDeclarationSyntax>().ToList();
-        Assert.True(decls.Count >= 2);
-        Assert.Equal("Util", decls[0].Identifier.Text);
-        Assert.Equal("GetRegex_0", decls[1].Identifier.Text);
+        Assert.IsTrue(decls.Count >= 2);
+        Assert.AreEqual("Util", decls[0].Identifier.Text);
+        Assert.AreEqual("GetRegex_0", decls[1].Identifier.Text);
     }
 
-    [Fact]
+    [TestMethod]
     public void NoneHostHasSingelGenerator()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath, BasicAnalyzerKind.None);
         var data = reader.ReadCompilationData(0);
         var compilation1 = data.Compilation;
         var compilation2 = data.GetCompilationAfterGenerators(CancellationToken);
-        Assert.NotSame(compilation1, compilation2);
-        Assert.Single(data.AnalyzerReferences);
+        Assert.AreNotSame(compilation1, compilation2);
+        Assert.ContainsSingle(data.AnalyzerReferences);
     }
 
-    [Fact]
+    [TestMethod]
     public void NoneHostAddsNoGeneratorIfNoGeneratedSource()
     {
         using var reader = CompilerLogReader.Create(Fixture.ConsoleNoGenerator.Value.CompilerLogPath, BasicAnalyzerKind.None);
         var data = reader.ReadCompilationData(0);
         var compilation1 = data.Compilation;
         var compilation2 = data.GetCompilationAfterGenerators(CancellationToken);
-        Assert.Same(compilation1, compilation2);
-        Assert.Single(data.AnalyzerReferences);
+        Assert.AreSame(compilation1, compilation2);
+        Assert.ContainsSingle(data.AnalyzerReferences);
     }
 
     [WindowsFact]
@@ -429,11 +431,11 @@ public sealed class CompilerLogReaderTests : TestBase
         {
             using var reader = CompilerLogReader.Create(complogFilePath, BasicAnalyzerKind.None);
             var compilerCall = reader.ReadCompilerCall(0);
-            Assert.Equal(expected, reader.HasAllGeneratedFileContent(compilerCall));
+            Assert.AreEqual(expected, reader.HasAllGeneratedFileContent(compilerCall));
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void NoneHostNativePdb()
     {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -458,41 +460,41 @@ public sealed class CompilerLogReaderTests : TestBase
 
         using var reader = CompilerLogReader.Create(Path.Combine(RootDirectory, "msbuild.binlog"), BasicAnalyzerKind.None);
         var compilerCall = reader.ReadCompilerCall(0);
-        Assert.False(reader.HasAllGeneratedFileContent(compilerCall));
+        Assert.IsFalse(reader.HasAllGeneratedFileContent(compilerCall));
         var data = reader.ReadCompilationData(0);
         var compilation = data.GetCompilationAfterGenerators(out var diagnostics, CancellationToken);
-        Assert.Single(diagnostics);
-        Assert.Equal(RoslynUtil.ErrorReadingGeneratedFilesDiagnosticDescriptor.Id, diagnostics[0].Id);
+        Assert.ContainsSingle(diagnostics);
+        Assert.AreEqual(RoslynUtil.ErrorReadingGeneratedFilesDiagnosticDescriptor.Id, diagnostics[0].Id);
     }
 
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(100)]
+    [TestMethod]
+    [DataRow(-1)]
+    [DataRow(100)]
     public void ReadCompilerCallBadIndex(int index)
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
-        Assert.Throws<ArgumentException>(() => reader.ReadCompilerCall(index));
+        Assert.ThrowsExactly<ArgumentException>(() => reader.ReadCompilerCall(index));
     }
 
-    [Fact]
+    [TestMethod]
     public void ReadCompilerCallWrongOwner()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
         var compilerCall = reader.ReadCompilerCall(0);
         compilerCall = compilerCall.WithOwner(null);
-        Assert.Throws<ArgumentException>(() => reader.ReadCompilationData(compilerCall));
+        Assert.ThrowsExactly<ArgumentException>(() => reader.ReadCompilationData(compilerCall));
     }
 
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(100)]
+    [TestMethod]
+    [DataRow(-1)]
+    [DataRow(100)]
     public void ReadCompilationDataBadIndex(int index)
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
-        Assert.Throws<ArgumentException>(() => reader.ReadCompilationData(index));
+        Assert.ThrowsExactly<ArgumentException>(() => reader.ReadCompilationData(index));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReadCompilationDataMissingAdditionalFiles()
     {
         var dir = Root.NewDirectory("missing-additional-files");
@@ -530,24 +532,24 @@ public sealed class CompilerLogReaderTests : TestBase
 
             // This may seem counter intuitive but the compiler does not issue an error on a missing
             // additional file. The error only happens if something tries to read the file
-            Assert.Empty(diagnostics);
+            Assert.IsEmpty(diagnostics);
 
             diagnostics = await compilationData.GetAllDiagnosticsAsync(cancellationToken);
-            Assert.Empty(diagnostics);
+            Assert.IsEmpty(diagnostics);
 
             var additionalText = (BasicAdditionalText)compilationData.AdditionalTexts.Single();
-            Assert.Null(additionalText.GetText());
-            Assert.Single(additionalText.Diagnostics);
-            Assert.Equal(RoslynUtil.CannotReadFileDiagnosticDescriptor, additionalText.Diagnostics[0].Descriptor);
+            Assert.IsNull(additionalText.GetText());
+            Assert.ContainsSingle(additionalText.Diagnostics);
+            Assert.AreEqual(RoslynUtil.CannotReadFileDiagnosticDescriptor, additionalText.Diagnostics[0].Descriptor);
 
             // Now that the text is observed to be empty the diagnostic should show up
             diagnostics = await compilationData.GetAllDiagnosticsAsync(cancellationToken);
-            Assert.Single(diagnostics);
-            Assert.Equal(RoslynUtil.CannotReadFileDiagnosticDescriptor, additionalText.Diagnostics[0].Descriptor);
+            Assert.ContainsSingle(diagnostics);
+            Assert.AreEqual(RoslynUtil.CannotReadFileDiagnosticDescriptor, additionalText.Diagnostics[0].Descriptor);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void Satellite()
     {
         Go(Fixture.ClassLibWithResourceLibs.Value.BinaryLogPath!);
@@ -557,12 +559,12 @@ public sealed class CompilerLogReaderTests : TestBase
         {
             using var reader = CompilerCallReaderUtil.Create(logFilePath, BasicAnalyzerKind.None);
             var compilerCalls = reader.ReadAllCompilerCalls();
-            Assert.Equal(3, compilerCalls.Count);
-            Assert.Equal(2, compilerCalls.Count(x => x.Kind == CompilerCallKind.Satellite));
+            Assert.AreEqual(3, compilerCalls.Count);
+            Assert.AreEqual(2, compilerCalls.Count(x => x.Kind == CompilerCallKind.Satellite));
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void SatellitePdb()
     {
         Go(Fixture.ClassLibWithResourceLibs.Value.BinaryLogPath!);
@@ -575,27 +577,27 @@ public sealed class CompilerLogReaderTests : TestBase
                 .ReadAllCompilerCalls()
                 .First(x => x.Kind == CompilerCallKind.Satellite);
             var data = reader.ReadCompilationData(compilerCall);
-            Assert.False(data.EmitData.EmitPdb);
+            Assert.IsFalse(data.EmitData.EmitPdb);
         }
     }
 
     [WindowsFact]
     public void KindWpf()
     {
-        Assert.NotNull(Fixture.WpfApp);
+        Assert.IsNotNull(Fixture.WpfApp);
         using var reader = CompilerLogReader.Create(Fixture.WpfApp.Value.CompilerLogPath);
         var list = reader.ReadAllCompilationData();
-        Assert.Equal(2, list.Count);
-        Assert.Equal(CompilerCallKind.WpfTemporaryCompile, list[0].Kind);
-        Assert.Contains(nameof(CompilerCallKind.WpfTemporaryCompile), list[0].CompilerCall.GetDiagnosticName());
-        Assert.Equal(CompilerCallKind.Regular, list[1].Kind);
+        Assert.AreEqual(2, list.Count);
+        Assert.AreEqual(CompilerCallKind.WpfTemporaryCompile, list[0].Kind);
+        StringAssert.Contains(list[0].CompilerCall.GetDiagnosticName(), nameof(CompilerCallKind.WpfTemporaryCompile));
+        Assert.AreEqual(CompilerCallKind.Regular, list[1].Kind);
     }
 
     /// <summary>
     /// Ensure diagnostics are issued for the cases where a #line refers to
     /// a target that can't be exported to another computer correctly.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void EmbedLineIssues()
     {
         // Outside project full path
@@ -621,52 +623,52 @@ public sealed class CompilerLogReaderTests : TestBase
             var diagnostics = CompilerLogUtil.ConvertBinaryLog(
                 Path.Combine(RootDirectory, "msbuild.binlog"),
                 Path.Combine(RootDirectory, "msbuild.complog"));
-            Assert.Single(diagnostics);
+            Assert.ContainsSingle(diagnostics);
             Root.EmptyDirectory();
         }
     }
 
-    [Theory]
-    [InlineData("MetadataVersion1.console.complog")]
+    [TestMethod]
+    [DataRow("MetadataVersion1.console.complog")]
     public void MetadataCompatV1(string resourceName)
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
             using var stream = ResourceLoader.GetResourceStream(resourceName);
-            Assert.Throws<CompilerLogException>(() => CompilerLogReader.Create(stream, BasicAnalyzerKind.None, leaveOpen: true));
+            Assert.ThrowsExactly<CompilerLogException>(() => CompilerLogReader.Create(stream, BasicAnalyzerKind.None, leaveOpen: true));
         }
     }
 
-    [Theory]
-    [InlineData("MetadataVersion2.console.complog")]
+    [TestMethod]
+    [DataRow("MetadataVersion2.console.complog")]
     public void MetadataCompatV2(string resourceName)
     {
         using var stream = ResourceLoader.GetResourceStream(resourceName);
         using var reader = CompilerLogReader.Create(stream);
         foreach (var compilerCall in reader.ReadAllCompilerCalls())
         {
-            Assert.NotNull(compilerCall.ProjectFileName);
+            Assert.IsNotNull(compilerCall.ProjectFileName);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void Disposed()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
         reader.Dispose();
-        Assert.Throws<ObjectDisposedException>(() => reader.ReadCompilationData(0));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => reader.ReadCompilationData(0));
     }
 
-    [Fact]
+    [TestMethod]
     public void VisualBasic()
     {
         using var reader = CompilerLogReader.Create(Fixture.ConsoleVisualBasic.Value.CompilerLogPath);
         var data = reader.ReadCompilationData(0);
-        Assert.True(data.IsVisualBasic);
-        Assert.True(data.CompilerCall.IsVisualBasic);
+        Assert.IsTrue(data.IsVisualBasic);
+        Assert.IsTrue(data.CompilerCall.IsVisualBasic);
     }
 
-    [Fact]
+    [TestMethod]
     public void ProjectReferences_Simple()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
@@ -678,14 +680,14 @@ public sealed class CompilerLogReaderTests : TestBase
 
         void AssertProjectRef(string? filePath)
         {
-            Assert.NotNull(filePath);
+            Assert.IsNotNull(filePath);
             var mvid = RoslynUtil.ReadMvid(filePath);
-            Assert.True(reader.TryGetCompilerCallIndex(mvid, out var callIndex));
-            Assert.Equal(reader.GetIndex(compilerCall), callIndex);
+            Assert.IsTrue(reader.TryGetCompilerCallIndex(mvid, out var callIndex));
+            Assert.AreEqual(reader.GetIndex(compilerCall), callIndex);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void ProjectReferences_ReadReference()
     {
         using var reader = CompilerLogReader.Create(Fixture.ConsoleWithReference.Value.CompilerLogPath);
@@ -700,14 +702,14 @@ public sealed class CompilerLogReaderTests : TestBase
         {
             if (reader.TryGetCompilerCallIndex(rawReferenceData.Mvid, out var callIndex))
             {
-                Assert.Equal(reader.GetIndex(classLibCompilerCall), callIndex);
+                Assert.AreEqual(reader.GetIndex(classLibCompilerCall), callIndex);
                 count++;
             }
         }
-        Assert.Equal(1, count);
+        Assert.AreEqual(1, count);
     }
 
-    [Fact]
+    [TestMethod]
     public void ProjectReferences_Alias()
     {
         using var reader = CompilerLogReader.Create(Fixture.ConsoleWithAliasReference.Value.CompilerLogPath);
@@ -717,10 +719,10 @@ public sealed class CompilerLogReaderTests : TestBase
         var referenceData = reader
             .ReadAllReferenceData(consoleCompilerCall)
             .Single(x => x.Aliases.Length == 1);
-        Assert.Equal("Util", referenceData.Aliases.Single());
+        Assert.AreEqual("Util", referenceData.Aliases.Single());
     }
 
-    [Fact]
+    [TestMethod]
     public void References_FilePath()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
@@ -728,73 +730,77 @@ public sealed class CompilerLogReaderTests : TestBase
         var referenceDataList = reader.ReadAllReferenceData(compilerCall);
 
         // Verify that all references have FilePath set
-        Assert.All(referenceDataList, refData =>
+        foreach (var refData in referenceDataList)
         {
-            Assert.NotNull(refData.FilePath);
-            Assert.NotEmpty(refData.FilePath);
+            var filePath = refData.FilePath;
+            Assert.IsNotNull(filePath);
+            Assert.IsNotEmpty(filePath);
             // FilePath should end with .dll
-            Assert.EndsWith(".dll", refData.FilePath, StringComparison.OrdinalIgnoreCase);
-        });
+            Assert.IsTrue(filePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
+        }
 
         // Verify at least some standard references exist
-        Assert.NotEmpty(referenceDataList);
+        Assert.IsNotEmpty(referenceDataList);
     }
 
     [WindowsFact]
     public void References_NetModule()
     {
-        Assert.NotNull(Fixture.ConsoleWithNetModule);
+        Assert.IsNotNull(Fixture.ConsoleWithNetModule);
         using var reader = CompilerLogReader.Create(Fixture.ConsoleWithNetModule.Value.CompilerLogPath);
         var compilerCall = reader.ReadCompilerCall(0);
         var referenceDataList = reader.ReadAllReferenceData(compilerCall);
 
         // There should be at least one reference with netmodules
         var refsWithNetModules = referenceDataList.Where(r => r.HasNetModules).ToList();
-        Assert.Single(refsWithNetModules);
+        Assert.ContainsSingle(refsWithNetModules);
 
         // The NetModules collection should contain the netmodule ReferenceData
         var parentRef = refsWithNetModules[0];
-        Assert.NotEmpty(parentRef.NetModules);
+        Assert.IsNotEmpty(parentRef.NetModules);
 
         // There should be at least one implicit reference
         var implicitRefs = referenceDataList.Where(r => r.IsImplicit).ToList();
-        Assert.NotEmpty(implicitRefs);
+        Assert.IsNotEmpty(implicitRefs);
 
         // Implicit references should not have netmodules
-        Assert.All(implicitRefs, r => Assert.False(r.HasNetModules));
+        foreach (var r in implicitRefs)
+        {
+            Assert.IsFalse(r.HasNetModules);
+        }
 
         // Verify the compilation can be reconstructed successfully
         var data = reader.ReadCompilationData(compilerCall);
         var compilation = data.GetCompilationAfterGenerators(CancellationToken);
         var diagnostics = compilation.GetDiagnostics();
-        Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.IsEmpty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
     }
 
     [WindowsFact]
     public void References_ExplicitModule()
     {
-        Assert.NotNull(Fixture.ConsoleWithExplicitModule);
+        Assert.IsNotNull(Fixture.ConsoleWithExplicitModule);
         using var reader = CompilerLogReader.Create(Fixture.ConsoleWithExplicitModule.Value.CompilerLogPath);
         var compilerCall = reader.ReadCompilerCall(0);
         var referenceDataList = reader.ReadAllReferenceData(compilerCall);
 
         // There should be an explicit module reference (Kind=Module, not implicit)
         var explicitModules = referenceDataList.Where(r => r.Kind == MetadataImageKind.Module && !r.IsImplicit).ToList();
-        Assert.Single(explicitModules);
-        Assert.Contains("module", explicitModules[0].FileName, StringComparison.OrdinalIgnoreCase);
+        Assert.ContainsSingle(explicitModules);
+        Assert.IsTrue(explicitModules[0].FileName.Contains("module", StringComparison.OrdinalIgnoreCase));
 
         // The explicit module should not be duplicated as an implicit reference
         var implicitWithSameMvid = referenceDataList.Where(r => r.IsImplicit && r.Mvid == explicitModules[0].Mvid).ToList();
-        Assert.Empty(implicitWithSameMvid);
+        Assert.IsEmpty(implicitWithSameMvid);
 
         // Verify the compilation can be reconstructed successfully
         var data = reader.ReadCompilationData(compilerCall);
         var compilation = data.GetCompilationAfterGenerators(CancellationToken);
         var diagnostics = compilation.GetDiagnostics();
-        Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.IsEmpty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
     }
 
-    [Fact]
+    [TestMethod]
     public void ProjectReferences_Corrupted()
     {
         RunDotNet($"new console --name example --output .", Root.DirectoryPath);
@@ -802,11 +808,11 @@ public sealed class CompilerLogReaderTests : TestBase
         var binlogFilePath = Path.Combine(Root.DirectoryPath, "msbuild.binlog");
 
         var mvidList = CorruptAssemblies();
-        Assert.NotEmpty(mvidList);
+        Assert.IsNotEmpty(mvidList);
         using var reader = CompilerLogReader.Create(binlogFilePath);
         foreach (var mvid in mvidList)
         {
-            Assert.False(reader.TryGetCompilerCallIndex(mvid, out _));
+            Assert.IsFalse(reader.TryGetCompilerCallIndex(mvid, out _));
         }
 
         List<Guid> CorruptAssemblies()
@@ -818,8 +824,8 @@ public sealed class CompilerLogReaderTests : TestBase
                 var arguments = binlogReader.ReadArguments(compilerCall);
                 var commandLineArguments = BinaryLogUtil.ReadCommandLineArgumentsUnsafe(compilerCall, arguments);
                 var (assemblyPath, refAssemblyPath) = RoslynUtil.GetAssemblyOutputFilePaths(commandLineArguments);
-                Assert.NotNull(assemblyPath);
-                Assert.NotNull(refAssemblyPath);
+                Assert.IsNotNull(assemblyPath);
+                Assert.IsNotNull(refAssemblyPath);
                 list.Add(RoslynUtil.ReadMvid(assemblyPath));
                 list.Add(RoslynUtil.ReadMvid(refAssemblyPath));
 
@@ -836,13 +842,13 @@ public sealed class CompilerLogReaderTests : TestBase
     /// Make sure the result of the ruleset is correctly encoded into the <see cref="CompilationOptions"/>. This
     /// is calculated on the machine where the compilation occurs but must be replicated through the log
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void RulesetPresentInOptions()
     {
         using var reader = CompilerLogReader.Create(Fixture.ConsoleComplex.Value.CompilerLogPath);
         var data = reader.ReadCompilationData(0);
-        Assert.NotNull(data.CompilationOptions);
-        Assert.Equal(ReportDiagnostic.Warn, data.CompilationOptions.SpecificDiagnosticOptions["CA1001"]);
-        Assert.Equal(ReportDiagnostic.Error, data.CompilationOptions.SpecificDiagnosticOptions["CA1802"]);
+        Assert.IsNotNull(data.CompilationOptions);
+        Assert.AreEqual(ReportDiagnostic.Warn, data.CompilationOptions.SpecificDiagnosticOptions["CA1001"]);
+        Assert.AreEqual(ReportDiagnostic.Error, data.CompilationOptions.SpecificDiagnosticOptions["CA1802"]);
     }
 }

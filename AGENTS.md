@@ -16,18 +16,17 @@ Repository: https://github.com/jaredpar/complog
 ## Build & Test Commands
 
 ```bash
-# Restore, build, and test (the main workflow), use -bl for binary logs
+# Restore and build (the main workflow), use -bl for binary logs
 dotnet build -bl
-dotnet test --framework net10.0
 
 # Build the full solution
 dotnet build Basic.CompilerLog.slnx
 
 # Run the test suite (AI agents should focus on the net10.0 TFM for initial validation)
-dotnet test src/Basic.CompilerLog.UnitTests/Basic.CompilerLog.UnitTests.csproj --framework net10.0
+dotnet run --project src/Basic.CompilerLog.UnitTests/Basic.CompilerLog.UnitTests.csproj --framework net10.0
 
-# Run tests with blame-hang to detect hanging tests (always use this when running full suite)
-dotnet test src/Basic.CompilerLog.UnitTests/Basic.CompilerLog.UnitTests.csproj --framework net10.0 --blame-hang --blame-hang-timeout 60s
+# Run tests with a hang dump to detect hanging tests (always use this when running full suite)
+dotnet run --project src/Basic.CompilerLog.UnitTests/Basic.CompilerLog.UnitTests.csproj --framework net10.0 -- --hangdump --hangdump-timeout 60s
 
 # Build with binary log (used for CI and dogfooding)
 dotnet build -bl
@@ -36,11 +35,15 @@ dotnet build -bl
 dotnet pack
 ```
 
-When running the full test suite, use `--blame-hang --blame-hang-timeout 60s` to detect hanging
-tests:
+The test project uses **MSTest** running on the **Microsoft.Testing.Platform (MTP)** via the
+`MSTest.Sdk`. Run the test project with `dotnet run`, which launches the MTP test executable.
+Arguments after `--` are passed directly to the test runner (e.g. `--hangdump`, `--report-trx`,
+`--coverage`). You can also run the built test executable directly.
+
+When running the full test suite, use `--hangdump --hangdump-timeout 60s` to detect hanging tests:
 
 ```bash
-dotnet test src/Basic.CompilerLog.UnitTests/Basic.CompilerLog.UnitTests.csproj --framework net10.0 --blame-hang --blame-hang-timeout 60s
+dotnet run --project src/Basic.CompilerLog.UnitTests/Basic.CompilerLog.UnitTests.csproj --framework net10.0 -- --hangdump --hangdump-timeout 60s
 ```
 
 Build warnings are treated as errors in CI (`-warnaserror`). The restore step also uses
@@ -79,15 +82,16 @@ Solution file: `Basic.CompilerLog.slnx`
 
 ## Testing Notes
 
-- Framework is xUnit SDK v3 (`xunit.v3` package); coverage is collected with Coverlet (Cobertura
-  format, output to `artifacts/coverage/`).
-- Tests run **in parallel** across test classes (`parallelizeTestCollections: true`, capped by
-  `maxParallelThreads` in `xunit.runner.json`). Expensive fixtures are shared once per assembly via
-  xUnit v3 assembly fixtures (`AssemblyFixtures.cs`).
-- In clean environments, `dotnet test Basic.CompilerLog.slnx` fails unless `TEST_ARTIFACTS_PATH` is
-  set for the `Basic.CompilerLog.UnitTests` fixtures. Prefer running the test project directly.
-- For how the test suite is structured (fixtures, collections, `[WindowsFact]`/`[UnixFact]`, test
-  resources), see [docs/overview.md](docs/overview.md).
+- Framework is **MSTest** (v4) on the **Microsoft.Testing.Platform (MTP)** via `MSTest.Sdk`;
+  coverage is collected with the Microsoft Testing code-coverage extension (Cobertura format, output
+  to `artifacts/coverage/`).
+- Tests run **serially** — `Properties.cs` sets `[assembly: DoNotParallelize]`. Expensive fixtures
+  are built once per assembly in `AssemblyFixtures.cs` via `[AssemblyInitialize]`/`[AssemblyCleanup]`
+  and exposed as static accessors (`AssemblyFixtures.CompilerLogFixture`,
+  `AssemblyFixtures.SolutionFixture`).
+- Set `TEST_ARTIFACTS_PATH` to choose where test fixtures write their artifacts.
+- For how the test suite is structured (fixtures, `[WindowsFact]`/`[UnixFact]`, test resources),
+  see [docs/overview.md](docs/overview.md).
 
 ## CI/CD
 

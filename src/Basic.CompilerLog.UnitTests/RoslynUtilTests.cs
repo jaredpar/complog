@@ -8,10 +8,11 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using Microsoft.CodeAnalysis.VisualBasic;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class RoslynUtilTests
 {
     public readonly struct IsGlobalConfigData(bool expected, string contents, int id)
@@ -127,30 +128,30 @@ public sealed class RoslynUtilTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void ParseAllVisualBasicEmpty()
     {
         var result = RoslynUtil.ParseAllVisualBasic([], VisualBasicParseOptions.Default);
-        Assert.Empty(result);
+        Assert.IsEmpty(result);
     }
 
-    [Fact]
+    [TestMethod]
     public void ParseAllCSharpEmpty()
     {
         var result = RoslynUtil.ParseAllCSharp([], CSharpParseOptions.Default);
-        Assert.Empty(result);
+        Assert.IsEmpty(result);
     }
 
-    [Theory]
-    [MemberData(nameof(GetIsGlobalConfigData))]
+    [TestMethod]
+    [DynamicData(nameof(GetIsGlobalConfigData))]
     public void IsGlobalConfig(IsGlobalConfigData data)
     {
         var sourceText = SourceText.From(data.Contents);
         var actual = RoslynUtil.IsGlobalEditorConfigWithSection(sourceText);
-        Assert.Equal(data.IsExpect, actual);
+        Assert.AreEqual(data.IsExpect, actual);
     }
 
-    [Fact]
+    [TestMethod]
     public void RewriteGlobalEditorConfigPaths()
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -228,33 +229,33 @@ public sealed class RoslynUtilTests
         {
             var sourceText = SourceText.From(content);
             var actual = RoslynUtil.RewriteGlobalEditorConfigSections(sourceText, mapFunc);
-            Assert.Equal(expected, actual);
+            Assert.AreEqual(expected, actual);
         }
     }
 
-    [Theory]
-    [InlineData("build_property.ProjectDir", true)]
-    [InlineData("build_property.OutputPath", true)]
-    [InlineData("build_property.IntermediateOutputPath", true)]
-    [InlineData("build_property.MSBuildProjectDirectory", true)]
-    [InlineData("build_property.CsWin32InputMetadataPaths", true)]
-    [InlineData("build_property.CryptoKeyFile", true)]
-    [InlineData("build_property.SomeFolder", true)]
-    [InlineData("build_property.RootNamespace", false)]
-    [InlineData("build_property.TargetFramework", false)]
-    [InlineData("build_property.AssemblyName", false)]
-    [InlineData("dotnet_diagnostic.CA1234.severity", false)]
-    [InlineData("indent_style", false)]
-    [InlineData("charset", false)]
-    [InlineData("is_global", false)]
-    [InlineData("", false)]
-    [InlineData("a.b", false)]
+    [TestMethod]
+    [DataRow("build_property.ProjectDir", true)]
+    [DataRow("build_property.OutputPath", true)]
+    [DataRow("build_property.IntermediateOutputPath", true)]
+    [DataRow("build_property.MSBuildProjectDirectory", true)]
+    [DataRow("build_property.CsWin32InputMetadataPaths", true)]
+    [DataRow("build_property.CryptoKeyFile", true)]
+    [DataRow("build_property.SomeFolder", true)]
+    [DataRow("build_property.RootNamespace", false)]
+    [DataRow("build_property.TargetFramework", false)]
+    [DataRow("build_property.AssemblyName", false)]
+    [DataRow("dotnet_diagnostic.CA1234.severity", false)]
+    [DataRow("indent_style", false)]
+    [DataRow("charset", false)]
+    [DataRow("is_global", false)]
+    [DataRow("", false)]
+    [DataRow("a.b", false)]
     public void IsLikelyPathEditorConfigKey(string key, bool expected)
     {
-        Assert.Equal(expected, RoslynUtil.IsLikelyPathEditorConfigKey(key.AsSpan()));
+        Assert.AreEqual(expected, RoslynUtil.IsLikelyPathEditorConfigKey(key.AsSpan()));
     }
 
-    [Fact]
+    [TestMethod]
     public void RewriteGlobalEditorConfigPathValues()
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -330,11 +331,11 @@ public sealed class RoslynUtilTests
         {
             var sourceText = SourceText.From(content);
             var actual = RoslynUtil.RewriteGlobalEditorConfigSections(sourceText, mapFunc);
-            Assert.Equal(expected, actual);
+            Assert.AreEqual(expected, actual);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void RewriteGlobalEditorConfigPathValueNoEquals()
     {
         // A line with a path-like key but no equals sign should be left as-is
@@ -355,11 +356,11 @@ public sealed class RoslynUtilTests
         {
             var sourceText = SourceText.From(content);
             var actual = RoslynUtil.RewriteGlobalEditorConfigSections(sourceText, mapFunc);
-            Assert.Equal(expected, actual);
+            Assert.AreEqual(expected, actual);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void RewriteGlobalEditorConfigPathValueSpacesAroundEquals()
     {
         // Spaces before and after the equals sign should be preserved
@@ -380,11 +381,11 @@ public sealed class RoslynUtilTests
         {
             var sourceText = SourceText.From(content);
             var actual = RoslynUtil.RewriteGlobalEditorConfigSections(sourceText, mapFunc);
-            Assert.Equal(expected, actual);
+            Assert.AreEqual(expected, actual);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void RewriteGlobalEditorConfigPathValueEmpty()
     {
         // An empty value after the equals sign should be left as-is
@@ -407,11 +408,11 @@ public sealed class RoslynUtilTests
         {
             var sourceText = SourceText.From(content);
             var actual = RoslynUtil.RewriteGlobalEditorConfigSections(sourceText, mapFunc);
-            Assert.Equal(expected, actual);
+            Assert.AreEqual(expected, actual);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void RewriteGlobalEditorConfigSkipsComments()
     {
         Core(
@@ -433,17 +434,17 @@ public sealed class RoslynUtilTests
         {
             var sourceText = SourceText.From(content);
             var actual = RoslynUtil.RewriteGlobalEditorConfigSections(sourceText, mapFunc);
-            Assert.Equal(expected, actual);
+            Assert.AreEqual(expected, actual);
         }
     }
 
-    [Theory]
-    [InlineData(@"/target:exe", "app.exe")]
-    [InlineData(@"/target:winexe", "app.exe")]
-    [InlineData(@"/target:module", "app.netmodule")]
-    [InlineData(@"/target:library", "app.dll")]
-    [InlineData(@"/target:module other.cs", "other.netmodule")]
-    [InlineData(@"/target:library other.cs", "other.dll")]
+    [TestMethod]
+    [DataRow(@"/target:exe", "app.exe")]
+    [DataRow(@"/target:winexe", "app.exe")]
+    [DataRow(@"/target:module", "app.netmodule")]
+    [DataRow(@"/target:library", "app.dll")]
+    [DataRow(@"/target:module other.cs", "other.netmodule")]
+    [DataRow(@"/target:library other.cs", "other.dll")]
     public void GetAssemblyFileName(string commandLine, string expectedFileName)
     {
         var args = CSharpCommandLineParser.Default.Parse(
@@ -452,10 +453,10 @@ public sealed class RoslynUtilTests
             sdkDirectory: null,
             additionalReferenceDirectories: null);
         var actualFileName = RoslynUtil.GetAssemblyFileName(args);
-        Assert.Equal(expectedFileName, actualFileName);
+        Assert.AreEqual(expectedFileName, actualFileName);
     }
 
-    [Fact]
+    [TestMethod]
     public void GetAnalyzerTypeDefinitions()
     {
         var image = LibraryUtil.GetAnalyzersWithDiffAttribtueCombinations().Image;
@@ -463,49 +464,49 @@ public sealed class RoslynUtilTests
         var metadataReader = peReader.GetMetadataReader();
 
         var list = RoslynUtil.GetAnalyzerTypeDefinitions(metadataReader, LanguageNames.CSharp).ToList();
-        Assert.Single(list);
+        Assert.ContainsSingle(list);
         list = RoslynUtil.GetAnalyzerTypeDefinitions(metadataReader, LanguageNames.VisualBasic).ToList();
-        Assert.Single(list);
+        Assert.ContainsSingle(list);
         list = RoslynUtil.GetAnalyzerTypeDefinitions(metadataReader, languageName: null).ToList();
-        Assert.Equal(2, list.Count);
+        Assert.AreEqual(2, list.Count);
 
         list = RoslynUtil.GetGeneratorTypeDefinitions(metadataReader, LanguageNames.CSharp).ToList();
-        Assert.Equal(2, list.Count);
+        Assert.AreEqual(2, list.Count);
         list = RoslynUtil.GetGeneratorTypeDefinitions(metadataReader, null).ToList();
-        Assert.Equal(3, list.Count);
+        Assert.AreEqual(3, list.Count);
         list = RoslynUtil.GetAnalyzerTypeDefinitions(metadataReader, LanguageNames.VisualBasic).ToList();
-        Assert.Single(list);
+        Assert.ContainsSingle(list);
     }
 
-    [Fact]
+    [TestMethod]
     public void ReadMvidSimple()
     {
         var path = typeof(RoslynUtil).Assembly.Location;
         var mvid = RoslynUtil.ReadMvid(path);
-        Assert.NotEqual(Guid.Empty, mvid);
+        Assert.AreNotEqual(Guid.Empty, mvid);
     }
 
-    [Fact]
+    [TestMethod]
     public void ReadAssemblyNameSimple()
     {
         var path = typeof(RoslynUtil).Assembly.Location;
         var name = RoslynUtil.ReadAssemblyName(path);
-        Assert.Equal("Basic.CompilerLog.Util", name);
+        Assert.AreEqual("Basic.CompilerLog.Util", name);
     }
 
-    [Fact]
+    [TestMethod]
     public void TryReadMvid_FileMissing()
     {
         using var temp = new TempDir();
-        Assert.Null(RoslynUtil.TryReadMvid(Path.Combine(temp.DirectoryPath, "test.dll")));
+        Assert.IsNull(RoslynUtil.TryReadMvid(Path.Combine(temp.DirectoryPath, "test.dll")));
     }
 
-    [Fact]
+    [TestMethod]
     public void TryReadMvid_FileNotPE()
     {
         using var temp = new TempDir();
         var filePath = temp.NewFile("test.dll", "hello world");
-        Assert.Null(RoslynUtil.TryReadMvid(filePath));
+        Assert.IsNull(RoslynUtil.TryReadMvid(filePath));
     }
 
     private void WithCompilerCopy(Action<string> action)
@@ -523,20 +524,20 @@ public sealed class RoslynUtilTests
 
     }
 
-    [Fact]
+    [TestMethod]
     public void GetCompilerInfoNoAppHost()
     {
         WithCompilerCopy(dir =>
         {
             var (name, commit) = RoslynUtil.GetCompilerInfo(Path.Combine(dir, "csc.dll"), true);
-            Assert.StartsWith("csc", name.ToString());
-            Assert.NotNull(commit);
+            StringAssert.StartsWith(name.ToString(), "csc");
+            Assert.IsNotNull(commit);
         });
     }
 
-    [Theory]
-    [InlineData(true, "csc")]
-    [InlineData(false, "vbc")]
+    [TestMethod]
+    [DataRow(true, "csc")]
+    [DataRow(false, "vbc")]
     public void GetCompilerInfoAppHost(bool isCSharp, string expectedName)
     {
         WithCompilerCopy(dir =>
@@ -545,12 +546,12 @@ public sealed class RoslynUtilTests
             var appHostPath = Path.Combine(dir, appHostName);
             File.WriteAllText(appHostPath, "This is a fake app host file");
             var (name, commit) = RoslynUtil.GetCompilerInfo(appHostPath, isCSharp);
-            Assert.StartsWith(expectedName, name.ToString());
-            Assert.NotNull(commit);
+            StringAssert.StartsWith(name.ToString(), expectedName);
+            Assert.IsNotNull(commit);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void GetCompilerInfoBadCsc()
     {
         WithCompilerCopy(dir =>
@@ -558,65 +559,65 @@ public sealed class RoslynUtilTests
             var filePath = Path.Combine(dir, "csc.dll");
             File.WriteAllText(filePath, "not a pe file");
             var (name, commit) = RoslynUtil.GetCompilerInfo(filePath, true);
-            Assert.StartsWith("csc", name.ToString());
-            Assert.Null(commit);
+            StringAssert.StartsWith(name.ToString(), "csc");
+            Assert.IsNull(commit);
         });
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void TryGetCompilerInvocationEmptyDirectory(bool isCSharp)
     {
         using var temp = new TempDir();
         var result = RoslynUtil.TryGetCompilerInvocation(temp.DirectoryPath, isCSharp, out var invocation);
-        Assert.False(result);
-        Assert.Null(invocation);
+        Assert.IsFalse(result);
+        Assert.IsNull(invocation);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void GetCompilerInvocationEmptyDirectory(bool isCSharp)
     {
         using var temp = new TempDir();
-        var ex = Assert.Throws<InvalidOperationException>(() => 
+        var ex = Assert.ThrowsExactly<InvalidOperationException>(() =>
             RoslynUtil.GetCompilerInvocation(temp.DirectoryPath, isCSharp));
-        Assert.Contains(isCSharp ? "csc" : "vbc", ex.Message);
-        Assert.Contains(temp.DirectoryPath, ex.Message);
+        StringAssert.Contains(ex.Message, isCSharp ? "csc" : "vbc");
+        StringAssert.Contains(ex.Message, temp.DirectoryPath);
     }
 
-    [Theory]
-    [InlineData(true, "csc.dll")]
-    [InlineData(false, "vbc.dll")]
+    [TestMethod]
+    [DataRow(true, "csc.dll")]
+    [DataRow(false, "vbc.dll")]
     public void TryGetCompilerInvocationDllOnly(bool isCSharp, string dllName)
     {
         WithCompilerCopy(dir =>
         {
             var result = RoslynUtil.TryGetCompilerInvocation(dir, isCSharp, out var invocation);
-            Assert.True(result);
-            Assert.NotNull(invocation);
-            Assert.Contains("dotnet exec", invocation);
-            Assert.Contains(dllName, invocation);
+            Assert.IsTrue(result);
+            Assert.IsNotNull(invocation);
+            StringAssert.Contains(invocation, "dotnet exec");
+            StringAssert.Contains(invocation, dllName);
         });
     }
 
-    [Theory]
-    [InlineData(true, "csc.dll")]
-    [InlineData(false, "vbc.dll")]
+    [TestMethod]
+    [DataRow(true, "csc.dll")]
+    [DataRow(false, "vbc.dll")]
     public void GetCompilerInvocationDllOnly(bool isCSharp, string dllName)
     {
         WithCompilerCopy(dir =>
         {
             var invocation = RoslynUtil.GetCompilerInvocation(dir, isCSharp);
-            Assert.Contains("dotnet exec", invocation);
-            Assert.Contains(dllName, invocation);
+            StringAssert.Contains(invocation, "dotnet exec");
+            StringAssert.Contains(invocation, dllName);
         });
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void TryGetCompilerInvocationAppHost(bool isCSharp)
     {
         WithCompilerCopy(dir =>
@@ -626,16 +627,16 @@ public sealed class RoslynUtilTests
             File.WriteAllText(appHostPath, "fake app host");
             
             var result = RoslynUtil.TryGetCompilerInvocation(dir, isCSharp, out var invocation);
-            Assert.True(result);
-            Assert.NotNull(invocation);
-            Assert.DoesNotContain("dotnet exec", invocation);
-            Assert.Contains(appHostName, invocation);
+            Assert.IsTrue(result);
+            Assert.IsNotNull(invocation);
+            Assert.IsFalse(invocation.Contains("dotnet exec"));
+            StringAssert.Contains(invocation, appHostName);
         });
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void GetCompilerInvocationAppHost(bool isCSharp)
     {
         WithCompilerCopy(dir =>
@@ -645,14 +646,14 @@ public sealed class RoslynUtilTests
             File.WriteAllText(appHostPath, "fake app host");
             
             var invocation = RoslynUtil.GetCompilerInvocation(dir, isCSharp);
-            Assert.DoesNotContain("dotnet exec", invocation);
-            Assert.Contains(appHostName, invocation);
+            Assert.IsFalse(invocation.Contains("dotnet exec"));
+            StringAssert.Contains(invocation, appHostName);
         });
     }
 
-    [Theory]
-    [InlineData(true, "csc.dll")]
-    [InlineData(false, "vbc.dll")]
+    [TestMethod]
+    [DataRow(true, "csc.dll")]
+    [DataRow(false, "vbc.dll")]
     public void TryGetCompilerInvocationWithSpacesInPath(bool isCSharp, string dllName)
     {
         using var temp = new TempDir();
@@ -666,10 +667,10 @@ public sealed class RoslynUtilTests
         File.Copy(srcPath, destPath);
         
         var result = RoslynUtil.TryGetCompilerInvocation(dirWithSpaces, isCSharp, out var invocation);
-        Assert.True(result);
-        Assert.NotNull(invocation);
+        Assert.IsTrue(result);
+        Assert.IsNotNull(invocation);
 
         var expectedDllPath = Path.Combine(dirWithSpaces, dllName);
-        Assert.Equal($@"dotnet exec ""{expectedDllPath}""", invocation);
+        Assert.AreEqual($@"dotnet exec ""{expectedDllPath}""", invocation);
     }
 }

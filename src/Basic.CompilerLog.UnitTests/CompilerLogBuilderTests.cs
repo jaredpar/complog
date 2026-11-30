@@ -1,16 +1,16 @@
 using Basic.CompilerLog.Util;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class CompilerLogBuilderTests : TestBase
 {
-    public SolutionFixture Fixture { get; }
+    public SolutionFixture Fixture => AssemblyFixtures.SolutionFixture;
 
-    public CompilerLogBuilderTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, SolutionFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(CompilerLogBuilderTests))
+    public CompilerLogBuilderTests()
+        : base(nameof(CompilerLogBuilderTests))
     {
-        Fixture = fixture;
     }
 
     private void WithCompilerCall(Action<CompilerLogBuilder, CompilerCall, IReadOnlyCollection<string>> action)
@@ -29,29 +29,29 @@ public sealed class CompilerLogBuilderTests : TestBase
     /// We should be able to create log files that are resilient to artifacts missing on disk. Basically we can create
     /// a <see cref="CompilationData"/> for this scenario, it will have diagnostics.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void MissingFileSourceLink()
     {
         WithCompilerCall((builder, compilerCall, _) =>
         {
             // Add a source link that doesn't exist
             builder.AddFromDisk(compilerCall, ["/sourcelink:does-not-exist.txt"]);
-            Assert.NotEmpty(builder.Diagnostics);
+            Assert.IsNotEmpty(builder.Diagnostics);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void RulesetMissing()
     {
         WithCompilerCall((builder, compilerCall, _) =>
         {
             // Add a ruleset that doesn't exist
             builder.AddFromDisk(compilerCall, ["/ruleset:does-not-exist.ruleset"]);
-            Assert.NotEmpty(builder.Diagnostics);
+            Assert.IsNotEmpty(builder.Diagnostics);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void RulesetInvalidXml()
     {
         WithCompilerCall((builder, compilerCall, _) =>
@@ -60,11 +60,11 @@ public sealed class CompilerLogBuilderTests : TestBase
             var filePath = Path.Combine(RootDirectory, "invalid.ruleset");
             File.WriteAllText(filePath, "not valid xml");
             builder.AddFromDisk(compilerCall, [$"/ruleset:{filePath}"]);
-            Assert.Equal([RoslynUtil.GetDiagnosticCannotReadRulset(filePath)], builder.Diagnostics);
+            AssertEx.SequenceEqual([RoslynUtil.GetDiagnosticCannotReadRulset(filePath)], builder.Diagnostics);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void RulesetMissingInclude()
     {
         WithCompilerCall((builder, compilerCall, _) =>
@@ -88,11 +88,11 @@ public sealed class CompilerLogBuilderTests : TestBase
 
             // Add a ruleset that doesn't exist
             builder.AddFromDisk(compilerCall, [$"/ruleset:{filePath}"]);
-            Assert.Equal([RoslynUtil.GetDiagnosticMissingFile(Path.Combine(RootDirectory, "nested.ruleset"))], builder.Diagnostics);
+            AssertEx.SequenceEqual([RoslynUtil.GetDiagnosticMissingFile(Path.Combine(RootDirectory, "nested.ruleset"))], builder.Diagnostics);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void PortablePdbMissing()
     {
         RunDotNet("new console -o .");
@@ -105,18 +105,18 @@ public sealed class CompilerLogBuilderTests : TestBase
         using var complogStream = new MemoryStream();
         using var binlogStream = new FileStream(Path.Combine(RootDirectory, "msbuild.binlog"), FileMode.Open, FileAccess.Read, FileShare.Read);
         var diagnostics = CompilerLogUtil.ConvertBinaryLog(binlogStream, complogStream);
-        Assert.Contains(diagnostics, x => x.Contains("Can't find portable pdb"));
+        Assert.IsTrue(diagnostics.Any(x => x.Contains("Can't find portable pdb")));
     }
 
-    [Fact]
+    [TestMethod]
     public void CloseTwice()
     {
         var builder = new CompilerLogBuilder(new MemoryStream(), []);
         builder.Close();
-        Assert.Throws<InvalidOperationException>(() => builder.Close());
+        Assert.ThrowsExactly<InvalidOperationException>(() => builder.Close());
     }
 
-    [Fact]
+    [TestMethod]
     public void CompilerFilePathMissingCommitHash()
     {
         WithCompilerCall((builder, compilerCall, arguments) =>
@@ -125,7 +125,7 @@ public sealed class CompilerLogBuilderTests : TestBase
                 compilerCall.ProjectFilePath,
                 compilerFilePath: typeof(CompilerLogBuilderTests).Assembly.Location);
             builder.AddFromDisk(compilerCall, arguments);
-            Assert.Equal([RoslynUtil.GetDiagnosticMissingCommitHash(compilerCall.CompilerFilePath!)], builder.Diagnostics);
+            AssertEx.SequenceEqual([RoslynUtil.GetDiagnosticMissingCommitHash(compilerCall.CompilerFilePath!)], builder.Diagnostics);
         });
     }
 }

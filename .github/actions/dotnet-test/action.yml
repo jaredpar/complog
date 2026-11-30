@@ -20,12 +20,13 @@ runs:
   steps:
     - name: Test $${ inputs.name }
       run: >
-        dotnet test --no-build --framework ${{ inputs.framework }}
-        --blame-hang --blame-hang-dump-type full --blame-hang-timeout 10m
-        --results-directory ${{ inputs.test-results-dir }}
-        --logger "console;verbosity=detailed"
-        --logger "trx;LogFileName=TestResults-${{ inputs.name }}.trx"
-        -p:CollectCoverage=true -p:CoverletOutputFormat=cobertura -p:CoverletOutput=${{ inputs.test-coverage-dir }}/coverage.${{ inputs.name }}.xml
+        dotnet run --no-build --project src/Basic.CompilerLog.UnitTests/Basic.CompilerLog.UnitTests.csproj
+        --framework ${{ inputs.framework }} --
+        --results-directory "${{ inputs.test-results-dir }}"
+        --report-trx --report-trx-filename TestResults-${{ inputs.name }}.trx
+        --coverage --coverage-output-format cobertura --coverage-output "${{ inputs.test-coverage-dir }}/coverage.${{ inputs.name }}.xml"
+        --hangdump --hangdump-timeout 10m --hangdump-type full
+        --crashdump
       shell: pwsh
       env:
         DOTNET_DbgEnableMiniDump: 1

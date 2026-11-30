@@ -5,8 +5,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.VisualBasic.Syntax;
-using Xunit;
-using Xunit.Sdk;
 using Basic.CompilerLog.Util;
 using Basic.CompilerLog.Util.Impl;
 using System.Collections.Immutable;

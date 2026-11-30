@@ -1,21 +1,21 @@
 
 using Basic.CompilerLog.Util;
 using Basic.CompilerLog.Util.Impl;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class CodeAnalysisExtensionsTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public CodeAnalysisExtensionsTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(CompilationDataTests))
+    public CodeAnalysisExtensionsTests()
+        : base(nameof(CompilationDataTests))
     {
-        Fixture = fixture;
     }
 
-    [Fact]
+    [TestMethod]
     public void EmitToMemory()
     {
         var data = GetCompilationData(Fixture.ClassLib.Value.CompilerLogPath, basicAnalyzerKind: BasicAnalyzerKind.None);
@@ -23,15 +23,15 @@ public sealed class CodeAnalysisExtensionsTests : TestBase
         var result = compilation.EmitToMemory(EmitFlags.Default, cancellationToken: CancellationToken);
         AssertEx.Success(TestOutputHelper, result);
         AssertEx.HasData(result.AssemblyStream);
-        Assert.Null(result.PdbStream);
-        Assert.Null(result.XmlStream);
-        Assert.Null(result.MetadataStream);
+        Assert.IsNull(result.PdbStream);
+        Assert.IsNull(result.XmlStream);
+        Assert.IsNull(result.MetadataStream);
 
         result = compilation.EmitToMemory(EmitFlags.IncludePdbStream, cancellationToken: CancellationToken);
         AssertEx.Success(TestOutputHelper, result);
         AssertEx.HasData(result.AssemblyStream);
         AssertEx.HasData(result.PdbStream);
-        Assert.Null(result.XmlStream);
-        Assert.Null(result.MetadataStream);
+        Assert.IsNull(result.XmlStream);
+        Assert.IsNull(result.MetadataStream);
     }
 }

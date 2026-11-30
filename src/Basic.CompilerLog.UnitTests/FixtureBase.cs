@@ -1,8 +1,6 @@
 
 using System.Text;
-using Xunit;
-using Xunit.Runner.Common;
-using Xunit.Sdk;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
@@ -10,11 +8,11 @@ public abstract class FixtureBase
 {
     private int _processCount;
 
-    protected IMessageSink MessageSink { get; }
+    protected ITestOutputHelper TestOutputHelper { get; }
 
-    protected FixtureBase(IMessageSink messageSink)
+    protected FixtureBase(ITestOutputHelper testOutputHelper)
     {
-        MessageSink = messageSink;
+        TestOutputHelper = testOutputHelper;
     }
 
     protected void RunDotnetCommand(string args, string workingDirectory)
@@ -28,7 +26,7 @@ public abstract class FixtureBase
         diagnosticBuilder.AppendLine($"Standard Output: {result.StandardOut}");
         diagnosticBuilder.AppendLine($"Standard Error: {result.StandardError}");
         diagnosticBuilder.AppendLine($"Finished: {(DateTime.UtcNow - start).TotalSeconds:F2}s");
-        MessageSink.OnMessage(new DiagnosticMessage(diagnosticBuilder.ToString()));
+        TestOutputHelper.WriteLine(diagnosticBuilder.ToString());
         if (!result.Succeeded)
         {
             Assert.Fail($"Command failed: {diagnosticBuilder.ToString()}");

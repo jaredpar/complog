@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
-using Xunit;
 
 namespace Basic.CompilerLog.UnitTests;
 
@@ -59,8 +58,6 @@ public sealed class AppDomainTestOutputHelper : MarshalByRefObject, ITestOutputH
 {
     public ITestOutputHelper TestOutputHelper { get; }
 
-    public string Output => TestOutputHelper.Output;
-
     public AppDomainTestOutputHelper(ITestOutputHelper testOutputHelper)
     {
         TestOutputHelper = testOutputHelper;
@@ -72,10 +69,10 @@ public sealed class AppDomainTestOutputHelper : MarshalByRefObject, ITestOutputH
     public void WriteLine(string message) =>
         TestOutputHelper.WriteLine(message);
 
-    public void WriteLine(string format, params object[] args) =>
+    public void WriteLine(string format, params object?[] args) =>
         TestOutputHelper.WriteLine(format, args);
 
-    public void Write(string format, params object[] args) =>
+    public void Write(string format, params object?[] args) =>
         TestOutputHelper.Write(format, args);
 }
 

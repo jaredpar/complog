@@ -1,26 +1,26 @@
 using System.IO.Compression;
 using Basic.CompilerLog.Util;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class CompilerCallReaderUtilTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public CompilerCallReaderUtilTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(CompilerLogReaderTests))
+    public CompilerCallReaderUtilTests()
+        : base(nameof(CompilerLogReaderTests))
     {
-        Fixture = fixture;
     }
 
-    [Fact]
+    [TestMethod]
     public void CreateBadExtension()
     {
-        Assert.Throws<ArgumentException>(() => CompilerCallReaderUtil.Create("file.bad"));
+        Assert.ThrowsExactly<ArgumentException>(() => CompilerCallReaderUtil.Create("file.bad"));
     }
 
-    [Fact]
+    [TestMethod]
     public void CreateFromZip()
     {
         Go(Fixture.Console.Value.CompilerLogPath, "build.complog");
@@ -34,7 +34,7 @@ public sealed class CompilerCallReaderUtilTests : TestBase
 
             using var reader = CompilerCallReaderUtil.Create(zipFilePath);
             var compilerCalls = reader.ReadAllCompilerCalls();
-            Assert.NotEmpty(compilerCalls);
+            Assert.IsNotEmpty(compilerCalls);
         }
 
         void CreateZip(string zipFilePath, string logFilePath, string entryName)
@@ -46,7 +46,7 @@ public sealed class CompilerCallReaderUtilTests : TestBase
     }
 
 
-    [Fact]
+    [TestMethod]
     public void CreateFromZipRenamedComplog()
     {
         // Test for issue #307: support .complog files renamed to .zip extension
@@ -59,14 +59,14 @@ public sealed class CompilerCallReaderUtilTests : TestBase
         // Should be able to open it directly
         using var reader = CompilerCallReaderUtil.Create(zipFilePath);
         var compilerCalls = reader.ReadAllCompilerCalls();
-        Assert.NotEmpty(compilerCalls);
+        Assert.IsNotEmpty(compilerCalls);
     }
 
-    [Theory]
-    [MemberData(nameof(GetBasicAnalyzerKinds))]
+    [TestMethod]
+    [DynamicData(nameof(GetBasicAnalyzerKinds), typeof(TestBase))]
     public void GetAllAnalyzerKinds(BasicAnalyzerKind basicAnalyzerKind)
     {
         using var reader = CompilerCallReaderUtil.Create(Fixture.Console.Value.CompilerLogPath!, basicAnalyzerKind);
-        Assert.Equal(basicAnalyzerKind, reader.BasicAnalyzerKind);
+        Assert.AreEqual(basicAnalyzerKind, reader.BasicAnalyzerKind);
     }
 }
