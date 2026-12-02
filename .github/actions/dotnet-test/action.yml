@@ -36,5 +36,5 @@ runs:
       shell: pwsh
       env:
         DOTNET_DbgEnableMiniDump: 1
-        DOTNET_DbgMiniDumptype: 2
+        DOTNET_DbgMiniDumpType: 2
         DOTNET_CreateDumpLogToFile: ${{ inputs.test-results-dir }}/test-%e-%p.dmp
