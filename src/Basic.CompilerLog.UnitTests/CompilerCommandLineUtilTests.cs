@@ -8,6 +8,12 @@ namespace Basic.CompilerLog.UnitTests;
 [TestClass]
 public sealed class CompilerCommandLineUtilTests
 {
+    private static string NormalizeEmptyPath(string path, ReadOnlySpan<char> _) =>
+        PathNormalizationUtil.Empty.NormalizePath(path);
+
+    private static string NormalizeWindowsPath(string path, ReadOnlySpan<char> _) =>
+        PathNormalizationUtil.WindowsToUnix.NormalizePath(path);
+
     [TestMethod]
     [DataRow("/reference:test.dll", true)]
     [DataRow("/r:test.dll", true)]
@@ -171,28 +177,25 @@ public sealed class CompilerCommandLineUtilTests
     [TestMethod]
     [DataRow("/errorlog:build.sarif", "/errorlog:build.sarif")]
     [DataRow("/errorlog:build.sarif,version=2", @"/errorlog:""build.sarif,version=2""")]
-    public void NormalizeArgument_ErrorLog_NoSpaces(string arg, string expected)
+    public void MapArgument_ErrorLog_NoSpaces(string arg, string expected)
     {
-        var util = PathNormalizationUtil.Empty;
-        Assert.AreEqual(expected, CompilerCommandLineUtil.NormalizeArgument(arg, util.NormalizePath));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.MapArgument(arg, NormalizeEmptyPath));
     }
 
     [TestMethod]
     [DataRow(@"/errorlog:c:\src\build.sarif", "/errorlog:/code/src/build.sarif")]
     [DataRow(@"/errorlog:c:\src\build.sarif,version=2", @"/errorlog:""/code/src/build.sarif,version=2""")]
-    public void NormalizeArgument_ErrorLog_NormalizesPath(string arg, string expected)
+    public void MapArgument_ErrorLog_NormalizesPath(string arg, string expected)
     {
-        var util = PathNormalizationUtil.WindowsToUnix;
-        Assert.AreEqual(expected, CompilerCommandLineUtil.NormalizeArgument(arg, util.NormalizePath));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.MapArgument(arg, NormalizeWindowsPath));
     }
 
     [TestMethod]
     [DataRow(@"/errorlog:""c:\path with spaces\build.sarif""", @"/errorlog:""/code/path with spaces/build.sarif""")]
     [DataRow(@"/errorlog:""c:\path with spaces\build.sarif,version=2""", @"/errorlog:""/code/path with spaces/build.sarif,version=2""")]
-    public void NormalizeArgument_ErrorLog_QuotedPathWithSpaces(string arg, string expected)
+    public void MapArgument_ErrorLog_QuotedPathWithSpaces(string arg, string expected)
     {
-        var util = PathNormalizationUtil.WindowsToUnix;
-        Assert.AreEqual(expected, CompilerCommandLineUtil.NormalizeArgument(arg, util.NormalizePath));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.MapArgument(arg, NormalizeWindowsPath));
     }
 
     [TestMethod]
@@ -246,25 +249,22 @@ public sealed class CompilerCommandLineUtilTests
     [DataRow("/optimize", "/optimize")]
     [DataRow("/target:library", "/target:library")]
     [DataRow("/nullable:enable", "/nullable:enable")]
-    public void NormalizeArgument_NonPathOptions_ReturnsUnchanged(string arg, string expected)
+    public void MapArgument_NonPathOptions_ReturnsUnchanged(string arg, string expected)
     {
-        var util = PathNormalizationUtil.Empty;
-        Assert.AreEqual(expected, CompilerCommandLineUtil.NormalizeArgument(arg, util.NormalizePath));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.MapArgument(arg, NormalizeEmptyPath));
     }
 
     [TestMethod]
-    public void NormalizeArgument_SourceFile_NormalizesPath()
+    public void MapArgument_SourceFile_NormalizesPath()
     {
-        var util = PathNormalizationUtil.WindowsToUnix;
-        var result = CompilerCommandLineUtil.NormalizeArgument(@"c:\src\file.cs", util.NormalizePath);
+        var result = CompilerCommandLineUtil.MapArgument(@"c:\src\file.cs", NormalizeWindowsPath);
         Assert.AreEqual("/code/src/file.cs", result);
     }
 
     [TestMethod]
-    public void NormalizeArgument_QuotedSourceFile_NormalizesPath()
+    public void MapArgument_QuotedSourceFile_NormalizesPath()
     {
-        var util = PathNormalizationUtil.WindowsToUnix;
-        var result = CompilerCommandLineUtil.NormalizeArgument(@"""c:\src\my file.cs""", util.NormalizePath);
+        var result = CompilerCommandLineUtil.MapArgument(@"""c:\src\my file.cs""", NormalizeWindowsPath);
         Assert.AreEqual("\"/code/src/my file.cs\"", result);
     }
 
@@ -275,7 +275,7 @@ public sealed class CompilerCommandLineUtilTests
     [DataRow(@"/reference:""a,b""", "a,b-")]
     [DataRow(@"/reference:""a,b"",c", "a,b-c-")]
     [DataRow(@"/reference:a,""b,c"",d", "a-b,c-d-")]
-    public void NormalizeArgument_PathList(string optionText, string expected)
+    public void MapArgument_PathList(string optionText, string expected)
     {
         var builder = new StringBuilder(expected.Length);
         Assert.IsTrue(CompilerCommandLineUtil.TryParseOption(optionText, out var option));

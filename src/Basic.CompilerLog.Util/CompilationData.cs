@@ -301,7 +301,7 @@ public abstract class CompilationData
                 peStream,
                 pdbStream,
                 xmlStream,
-                EmitData.Win32ResourceStream,
+                GetWin32Resources(compilation),
                 EmitData.Resources,
                 emitOptions,
                 debugEntryPoint: null,
@@ -333,6 +333,41 @@ public abstract class CompilationData
         }
     }
 
+    /// <summary>
+    /// The Win32 resources to pass to emit. When the original build passed /win32res that
+    /// content is used directly. Otherwise mirror the command line compiler: it synthesizes
+    /// the version resource (plus any /win32icon and /win32manifest content) from the
+    /// compilation rather than emitting no resources at all.
+    /// </summary>
+    private Stream? GetWin32Resources(Compilation compilation)
+    {
+        if (EmitData.Win32ResourceStream is { } win32ResourceStream)
+        {
+            win32ResourceStream.Position = 0;
+            return win32ResourceStream;
+        }
+
+        if (compilation.Options.OutputKind == OutputKind.NetModule)
+        {
+            return null;
+        }
+
+        if (EmitData.Win32ManifestStream is { } manifestStream)
+        {
+            manifestStream.Position = 0;
+        }
+        if (EmitData.Win32IconStream is { } iconStream)
+        {
+            iconStream.Position = 0;
+        }
+
+        return compilation.CreateDefaultWin32Resources(
+            versionResource: true,
+            noManifest: false,
+            manifestContents: EmitData.Win32ManifestStream,
+            iconInIcoFormat: EmitData.Win32IconStream);
+    }
+
     public EmitMemoryResult EmitToMemory(
         EmitFlags? emitFlags = null,
         EmitOptions? emitOptions = null,
@@ -352,7 +387,7 @@ public abstract class CompilationData
 
         return compilation.EmitToMemory(
             emitFlags ?? EmitFlags,
-            win32ResourceStream: EmitData.Win32ResourceStream,
+            win32ResourceStream: GetWin32Resources(compilation),
             manifestResources: EmitData.Resources,
             emitOptions: emitOptions ?? EmitOptions,
             sourceLinkStream: EmitData.SourceLinkStream,
@@ -383,20 +418,42 @@ public abstract class CompilationData
 
         // This removes file full paths and tool versions from the content text.
         int flags = 0b11;
-        object[] args =
-        [
-            options,
-            Compilation.SyntaxTrees.ToImmutableArray(),
-            Compilation.References.ToImmutableArray(),
-            ImmutableArray<byte>.Empty,
-            AdditionalTexts,
-            analyzers,
-            generators,
-            ImmutableArray<KeyValuePair<string, string>>.Empty,
-            EmitOptions,
-            flags,
-            (CancellationToken)default,
-        ];
+
+        // The signature of DeterministicKey.GetDeterministicKey has grown over time. For example Roslyn
+        // 5.6.0 inserted the sourceLinkStream and resources parameters. Rather than hard code a positional
+        // argument array (which throws TargetParameterCountException when the parameter count changes) build
+        // the arguments by matching parameter names. Any parameter we don't explicitly supply falls back to
+        // its type default, which keeps us resilient to future optional parameters being added.
+        var argValues = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["compilationOptions"] = options,
+            ["syntaxTrees"] = Compilation.SyntaxTrees.ToImmutableArray(),
+            ["references"] = Compilation.References.ToImmutableArray(),
+            ["publicKey"] = ImmutableArray<byte>.Empty,
+            ["additionalTexts"] = AdditionalTexts,
+            ["analyzers"] = analyzers,
+            ["generators"] = generators,
+            ["pathMap"] = ImmutableArray<KeyValuePair<string, string>>.Empty,
+            ["emitOptions"] = EmitOptions,
+            ["options"] = flags,
+            ["cancellationToken"] = (CancellationToken)default,
+        };
+
+        var parameters = method.GetParameters();
+        var args = new object?[parameters.Length];
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            var parameter = parameters[i];
+            if (argValues.TryGetValue(parameter.Name!, out var value))
+            {
+                args[i] = value;
+            }
+            else
+            {
+                var parameterType = parameter.ParameterType;
+                args[i] = parameterType.IsValueType ? Activator.CreateInstance(parameterType) : null;
+            }
+        }
 
         var result = method.Invoke(null, args)!;
         var contentHash = (string)result;

@@ -136,8 +136,7 @@ public sealed class CompilerLogFixture : FixtureBase, IDisposable
     internal Lazy<LogData> ConsoleSigned => ConsoleComplex;
 
     /// <summary>
-    /// Constructor for the primary fixture. To get actual diagnostic messages into the output
-    /// Add the following to xunit.runner.json to enable "diagnosticMessages": true
+    /// Constructor for the primary fixture.
     /// </summary>
     public CompilerLogFixture(ITestOutputHelper testOutputHelper)
         : base(testOutputHelper)
@@ -935,4 +934,3 @@ public sealed class CompilerLogFixture : FixtureBase, IDisposable
         return await GetLogDataAsync(logData, testOutputHelper);
     }
 }
-

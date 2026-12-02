@@ -593,10 +593,10 @@ public sealed class CompilerLogAppTests : TestBase
         Assert.IsTrue(File.Exists(identityFilePath));
         var contentFilePath = Path.Combine(outDir, "example", "build-content-hash.txt");
         Assert.IsTrue(File.Exists(identityFilePath));
-        StringAssert.Contains(File.ReadAllText(contentFilePath), """
+        StringAssert.Contains(File.ReadAllText(contentFilePath).Replace("\r\n", "\n"), """
                     "outputKind": "ConsoleApplication",
                     "moduleName": "example.dll",
-              """);
+              """.Replace("\r\n", "\n"));
     }
 
     [TestMethod]
@@ -666,6 +666,31 @@ public sealed class CompilerLogAppTests : TestBase
         StringAssert.Contains(output, "complog ref [OPTIONS]");
     }
 
+    /// <summary>
+    /// Logs created from a Roslyn workspace lack emit-time inputs, so the rsp / replay / export
+    /// commands warn about the fidelity limits. Build-derived logs must not warn.
+    /// </summary>
+    [TestMethod]
+    public void ResponseWorkspaceLogWarns()
+    {
+        var complogPath = Path.Combine(RootDirectory, "workspace.complog");
+        using (var solutionReader = SolutionReader.Create(Fixture.Console.Value.CompilerLogPath, BasicAnalyzerKind.None))
+        using (var workspace = new AdhocWorkspace())
+        {
+            workspace.AddSolution(solutionReader.ReadSolutionInfo());
+            var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogPath, cancellationToken: CancellationToken);
+            Assert.IsTrue(result.Succeeded);
+        }
+
+        var (exitCode, output) = RunCompLogEx($@"rsp ""{complogPath}""");
+        Assert.AreEqual(Constants.ExitSuccess, exitCode);
+        StringAssert.Contains(output, "created from a Roslyn workspace");
+
+        (exitCode, output) = RunCompLogEx($@"rsp ""{Fixture.Console.Value.CompilerLogPath}""");
+        Assert.AreEqual(Constants.ExitSuccess, exitCode);
+        Assert.IsFalse(output.Contains("created from a Roslyn workspace"));
+    }
+
     [TestMethod]
     public void ResponseSingleLine()
     {
@@ -687,7 +712,7 @@ public sealed class CompilerLogAppTests : TestBase
         Assert.AreEqual(Constants.ExitSuccess, exitCode);
         var rsp = Path.Combine(dir, "console", "build.rsp");
         Assert.IsTrue(File.Exists(rsp));
-        Assert.Contains("Program.cs", File.ReadAllLines(rsp));
+        Assert.IsTrue(File.ReadAllLines(rsp).Contains("Program.cs"));
     }
 
     [TestMethod]
@@ -698,7 +723,7 @@ public sealed class CompilerLogAppTests : TestBase
         var rspBaseDir = Path.Combine(RootDirectory, ".complog", "rsp");
         var rsp = Path.Combine(rspBaseDir, "console", "build.rsp");
         Assert.IsTrue(File.Exists(rsp));
-        Assert.Contains("Program.cs", File.ReadAllLines(rsp));
+        Assert.IsTrue(File.ReadAllLines(rsp).Contains("Program.cs"));
         Assert.ContainsSingle(Directory.EnumerateDirectories(rspBaseDir));
     }
 
@@ -728,7 +753,7 @@ public sealed class CompilerLogAppTests : TestBase
         Assert.AreEqual(Constants.ExitSuccess, exitCode);
         var rsp = Path.Combine(RootDirectory, @".complog", "rsp", "console", "build.rsp");
         Assert.IsTrue(File.Exists(rsp));
-        Assert.Contains("Program.cs", File.ReadAllLines(rsp));
+        Assert.IsTrue(File.ReadAllLines(rsp).Contains("Program.cs"));
     }
 
     [TestMethod]
@@ -1290,12 +1315,12 @@ public sealed class CompilerLogAppTests : TestBase
 
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.BinaryLogPath!, BasicAnalyzerKind.None);
         var tuple = reader.ReadAllCompilerAssemblies().Single();
-        StringAssert.Contains(output, $"""
+        StringAssert.Contains(output.Replace("\r\n", "\n"), $"""
             Compilers
             {'\t'}File Path: {tuple.FilePath}
             {'\t'}Assembly Name: {tuple.AssemblyName}
             {'\t'}Commit Hash: {tuple.CommitHash}
-            """);
+            """.Replace("\r\n", "\n"));
     }
 
     [TestMethod]

@@ -163,4 +163,3 @@ public sealed class SolutionFixture : FixtureBase, IDisposable
         Directory.Delete(StorageDirectory, recursive: true);
     }
 }
-

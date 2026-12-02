@@ -2,6 +2,7 @@
 using Basic.CompilerLog.Util;
 using Basic.CompilerLog.Util.Impl;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Emit;
 using Microsoft.Testing.Platform.Extensions.Messages;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -15,6 +16,26 @@ public sealed class CompilationDataTests : TestBase
     public CompilationDataTests()
         : base(nameof(CompilationDataTests))
     {
+    }
+
+    /// <summary>
+    /// When the original build didn't pass /win32res the compiler synthesizes the version
+    /// resource from the compilation. Replay needs to do the same or the emitted assembly
+    /// has an empty resource table where the original had version information.
+    /// </summary>
+    [TestMethod]
+    public void EmitToMemoryHasDefaultVersionResource()
+    {
+        RunInContext(Fixture.ClassLib.Value.CompilerLogPath, static (testOutputHelper, filePath, cancellationToken) =>
+        {
+            using var reader = CompilerLogReader.Create(filePath);
+            var data = reader.ReadCompilationData(0);
+            var emitResult = data.EmitToMemory(cancellationToken: cancellationToken);
+            Assert.IsTrue(emitResult.Success);
+            Assert.AreEqual(0L, emitResult.AssemblyStream.Position);
+            using var peReader = new System.Reflection.PortableExecutable.PEReader(emitResult.AssemblyStream, System.Reflection.PortableExecutable.PEStreamOptions.LeaveOpen);
+            Assert.IsTrue(peReader.PEHeaders.PEHeader!.ResourceTableDirectory.Size > 0);
+        });
     }
 
     [TestMethod]
@@ -59,6 +80,28 @@ public sealed class CompilationDataTests : TestBase
             Assert.IsNull(emitResult.PdbStream);
             Assert.IsNull(emitResult.XmlStream);
             Assert.IsNull(emitResult.MetadataStream);
+        });
+    }
+
+    /// <summary>
+    /// Covers <see href="https://github.com/dotnet/roslyn/issues/78721"/> while the fix in
+    /// <see href="https://github.com/dotnet/roslyn/pull/85028"/> is not yet available in our Roslyn package.
+    /// </summary>
+    [TestMethod]
+    public void EmitToMemoryMetadataOnlyWithPdbPath()
+    {
+        RunInContext(Fixture.ClassLib.Value.CompilerLogPath, static (testOutputHelper, filePath, cancellationToken) =>
+        {
+            using var reader = CompilerLogReader.Create(filePath);
+            var data = reader.ReadCompilationData(0);
+            var emitOptions = data.EmitOptions
+                .WithEmitMetadataOnly(true)
+                .WithDebugInformationFormat(DebugInformationFormat.Embedded)
+                .WithPdbFilePath("test.pdb");
+
+            var exception = Assert.ThrowsExactly<ArgumentException>(
+                () => data.EmitToMemory(EmitFlags.MetadataOnly, emitOptions, cancellationToken));
+            Assert.AreEqual("metadataPEStream", exception.ParamName);
         });
     }
 

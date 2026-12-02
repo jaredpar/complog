@@ -204,7 +204,7 @@ public sealed class UsingAllCompilerLogTests : TestBase
         var logData = await Fixture.GetLogDataByNameAsync(logDataName, TestOutputHelper);
         using var reader = CompilerLogReader.Create(logData.CompilerLogPath, basicAnalyzerKind: BasicAnalyzerKind.None);
         VerifyCore();
-        reader.PathNormalizationUtil = new IdentityPathNormalizationUtil();
+        reader.PathMappingUtil = new IdentityPathMappingUtil();
         VerifyCore();
 
         void VerifyCore()
@@ -491,6 +491,48 @@ public sealed class UsingAllCompilerLogTests : TestBase
         }
     }
 
+    /// <summary>
+    /// Round trip every log through the workspace layer: load it with <see cref="SolutionReader"/>,
+    /// serialize the resulting workspace back to a new compiler log and verify the compilations
+    /// read out of that log have no errors. This covers the workspace-to-complog path for all of
+    /// the core scenarios and automatically picks up future ones.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(GetAllLogDataNames), typeof(TestBase))]
+    public async Task WorkspaceRoundTrip(string logDataName)
+    {
+        var logData = await Fixture.GetLogDataByNameAsync(logDataName, TestOutputHelper);
+        if (!logData.SupportsNoneHost)
+        {
+            return;
+        }
+
+        using var solutionReader = SolutionReader.Create(logData.CompilerLogPath, BasicAnalyzerKind.None);
+        using var workspace = new AdhocWorkspace();
+        workspace.AddSolution(solutionReader.ReadSolutionInfo());
+
+        var complogStream = new MemoryStream();
+        var result = await CompilerLogUtil.TryCreateFromWorkspaceAsync(workspace, complogStream, cancellationToken: CancellationToken);
+        Assert.IsTrue(result.Succeeded, $"Diagnostics: {string.Join("; ", result.Diagnostics)}");
+        complogStream.Position = 0;
+
+        using var reader = CompilerLogReader.Create(complogStream, basicAnalyzerKind: BasicAnalyzerKind.None, leaveOpen: false);
+        var dataList = reader.ReadAllCompilationData();
+        Assert.AreEqual(workspace.CurrentSolution.Projects.Count(), dataList.Count);
+        foreach (var data in dataList)
+        {
+            TestOutputHelper.WriteLine($"\t{data.CompilerCall.ProjectFileName} ({data.CompilerCall.TargetFramework})");
+            var errors = data.GetDiagnostics(CancellationToken)
+                .Where(x => x.Severity == DiagnosticSeverity.Error)
+                .ToList();
+            foreach (var error in errors)
+            {
+                TestOutputHelper.WriteLine($"\t\t{error}");
+            }
+            Assert.IsEmpty(errors);
+        }
+    }
+
     [TestMethod]
     public async Task ReadMSBuildDataAllBinaryLogs()
     {
@@ -508,6 +550,14 @@ public sealed class UsingAllCompilerLogTests : TestBase
             Assert.IsNotNull(data.MSBuildPath);
             Assert.IsNotNull(data.CommandLine);
             Assert.IsNotNull(data.MSBuildVersion);
+
+            using var compilerLogReader = CompilerLogReader.Create(logData.CompilerLogPath);
+            var roundTripData = compilerLogReader.ReadMSBuildData();
+            Assert.IsNotNull(roundTripData);
+            Assert.AreEqual(data.ProcessPath, roundTripData.ProcessPath);
+            Assert.AreEqual(data.MSBuildPath, roundTripData.MSBuildPath);
+            Assert.AreEqual(data.CommandLine, roundTripData.CommandLine);
+            Assert.AreEqual(data.MSBuildVersion, roundTripData.MSBuildVersion);
         }
     }
 }

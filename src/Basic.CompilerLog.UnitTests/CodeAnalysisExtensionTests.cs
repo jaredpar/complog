@@ -23,15 +23,22 @@ public sealed class CodeAnalysisExtensionsTests : TestBase
         var result = compilation.EmitToMemory(EmitFlags.Default, cancellationToken: CancellationToken);
         AssertEx.Success(TestOutputHelper, result);
         AssertEx.HasData(result.AssemblyStream);
+        Assert.AreEqual(0L, result.AssemblyStream.Position);
         Assert.IsNull(result.PdbStream);
         Assert.IsNull(result.XmlStream);
         Assert.IsNull(result.MetadataStream);
 
-        result = compilation.EmitToMemory(EmitFlags.IncludePdbStream, cancellationToken: CancellationToken);
+        result = compilation.EmitToMemory(
+            EmitFlags.IncludePdbStream | EmitFlags.IncludeXmlStream | EmitFlags.IncludeMetadataStream,
+            cancellationToken: CancellationToken);
         AssertEx.Success(TestOutputHelper, result);
         AssertEx.HasData(result.AssemblyStream);
         AssertEx.HasData(result.PdbStream);
-        Assert.IsNull(result.XmlStream);
-        Assert.IsNull(result.MetadataStream);
+        AssertEx.HasData(result.XmlStream);
+        AssertEx.HasData(result.MetadataStream);
+        Assert.AreEqual(0L, result.AssemblyStream.Position);
+        Assert.AreEqual(0L, result.PdbStream!.Position);
+        Assert.AreEqual(0L, result.XmlStream!.Position);
+        Assert.AreEqual(0L, result.MetadataStream!.Position);
     }
 }

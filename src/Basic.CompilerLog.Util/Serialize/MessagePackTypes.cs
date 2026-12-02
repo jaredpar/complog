@@ -52,8 +52,17 @@ public class CompilationOptionsPack
     public bool Deterministic { get; set; }
     [Key(16)]
     public MetadataImportOptions MetadataImportOptions { get; set; }
+    /// <summary>
+    /// Sorted so that the serialized bytes depend only on the contents. A hash-ordered dictionary
+    /// enumerates differently in every process, because .NET randomizes string hashing, which would
+    /// make two logs built from identical inputs differ.
+    /// </summary>
+    /// <remarks>
+    /// The MessagePack wire shape is a map for any dictionary type, so logs written by earlier
+    /// versions deserialize unchanged.
+    /// </remarks>
     [Key(17)]
-    public ImmutableDictionary<string, ReportDiagnostic>? SpecificDiagnosticOptions { get; set; }
+    public ImmutableSortedDictionary<string, ReportDiagnostic>? SpecificDiagnosticOptions { get; set; }
     [Key(18)]
     public bool ReportSuppressedDiagnostics { get; set; }
     [Key(19)]
@@ -252,6 +261,14 @@ public class CompilationInfoPack
     public string? CompilerAssemblyName { get; set; }
     [Key(11)]
     public string? CompilerCommitHash { get; set; }
+    /// <summary>
+    /// True when this compilation was created from a Roslyn
+    /// <see cref="Microsoft.CodeAnalysis.Workspace"/> rather than an actual build. Workspace
+    /// compilations don't include emit-time inputs so replaying them has fidelity limits.
+    /// Absent (false) on logs from older versions, which predate workspace support.
+    /// </summary>
+    [Key(12)]
+    public bool IsWorkspace { get; set; }
 }
 
 [MessagePackObject]
@@ -271,6 +288,9 @@ public class CompilationDataPack
     public bool IncludesGeneratedText { get; set; }
     [Key(6)]
     public SourceHashAlgorithm ChecksumAlgorithm { get; set; }
+    /// <summary>
+    /// Deprecated. Retained to preserve the serialized layout.
+    /// </summary>
     [Key(7)]
     public bool? HasGeneratedFilesInPdb { get; set; }
     [Key(8)]

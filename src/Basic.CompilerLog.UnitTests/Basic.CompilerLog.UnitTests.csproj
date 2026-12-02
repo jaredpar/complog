@@ -6,6 +6,7 @@
     <NoWarn>$(NoWarn);CS0436</NoWarn>
     <NoWarn Condition="'$(TargetFramework)' == 'net472'">$(NoWarn);Nullable</NoWarn>
     <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
     <IsPackable>false</IsPackable>
 
     <!-- Pull in the full set of Microsoft testing extensions (trx report, code coverage,

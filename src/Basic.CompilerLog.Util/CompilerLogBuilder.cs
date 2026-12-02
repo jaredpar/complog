@@ -3,6 +3,7 @@ using MessagePack;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Text;
 using Microsoft.CodeAnalysis.VisualBasic;
@@ -38,10 +39,17 @@ internal sealed class CompilerLogBuilder : IDisposable
 
     private readonly Dictionary<Guid, (string FileName, string AssemblyName)> _mvidToRefInfoMap = new();
     private readonly Dictionary<string, BuilderAssemblyData> _assemblyPathToMvidMap = new(PathUtil.Comparer);
+    private readonly Dictionary<ProjectId, BuilderAssemblyData> _emittedProjectMap = new();
     private readonly HashSet<string> _contentHashMap = new(PathUtil.Comparer);
     private readonly Dictionary<string, (AssemblyName AssemblyName, string? CommitHash)> _compilerInfoMap = new(PathUtil.Comparer);
     private readonly List<(int CompilerCallIndex, bool IsRefAssembly, Guid Mvid)> _compilerCallMvidList = new();
     private readonly DefaultObjectPool<MemoryStream> _memoryStreamPool = new(new MemoryStreamPoolPolicy(), maximumRetained: 5);
+
+    /// <summary>
+    /// The earliest timestamp the zip format can represent. Values before 1980 are rejected by
+    /// <see cref="ZipArchiveEntry.LastWriteTime"/>.
+    /// </summary>
+    private static readonly DateTimeOffset ZipEpoch = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private int _compilationCount;
     private bool _closed;
@@ -59,6 +67,25 @@ internal sealed class CompilerLogBuilder : IDisposable
         MetadataVersion = metadataVersion ?? Metadata.LatestMetadataVersion;
         ZipArchive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
         Diagnostics = diagnostics;
+    }
+
+    /// <summary>
+    /// Creates a zip entry with a fixed modification time, so that two logs built from the same
+    /// inputs are byte-identical.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ZipArchive.CreateEntry(string, CompressionLevel)"/> defaults the entry's
+    /// modification time to the moment it is created, which makes every log unique even when its
+    /// contents are not. Nothing reads these timestamps — entries are addressed by name, and their
+    /// names are already content-derived — but they defeat storage layers that deduplicate by
+    /// comparing bytes, because the header preceding each entry differs between two logs that hold
+    /// the identical entry. The value is the DOS epoch, the earliest a zip can represent.
+    /// </remarks>
+    private ZipArchiveEntry CreateEntry(string entryName)
+    {
+        var entry = ZipArchive.CreateEntry(entryName, CompressionLevel.Fastest);
+        entry.LastWriteTime = ZipEpoch;
+        return entry;
     }
 
     /// <summary>
@@ -203,10 +230,437 @@ internal sealed class CompilerLogBuilder : IDisposable
         }
     }
 
+    /// <summary>
+    /// Adds a compilation built from a Roslyn workspace <see cref="Project"/>. Returns the
+    /// synthesized <see cref="CompilerCall"/> on success, or <see langword="null"/> when the
+    /// project's compilation could not be obtained or one of its project references could not
+    /// be captured (a diagnostic is recorded in either case).
+    /// </summary>
+    internal async Task<CompilerCall?> AddFromWorkspaceAsync(Project project, CancellationToken cancellationToken = default)
+    {
+        var isCSharp = project.Language == LanguageNames.CSharp;
+
+        // Content paths stored in the log must be rooted (see AddContentCore). Workspace
+        // projects don't always have a file path (AdhocWorkspace in particular) so a
+        // directory is synthesized to anchor relative paths in that case.
+        var projectDirectory = Path.GetDirectoryName(project.FilePath) is { Length: > 0 } directory
+            ? directory
+            : Path.Combine(Path.GetTempPath(), "complog", "workspace", project.Name);
+        var projectFilePath = project.FilePath ?? Path.Combine(projectDirectory, $"{project.Name}{(isCSharp ? ".csproj" : ".vbproj")}");
+        var targetFramework = GetTargetFrameworkFromProject(project);
+
+        var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
+        if (compilation is null)
+        {
+            Diagnostics.Add($"Cannot get compilation for {project.Name}");
+            return null;
+        }
+
+        // Roslyn's Workspace API doesn't surface emit-time inputs (embedded resources,
+        // Win32 manifest/icon/resource, source link, app.config) — only items needed for
+        // semantic analysis. The synthesized command line is therefore best-effort: it
+        // round trips the analysis surface but cannot include emit-only inputs, so
+        // replay / rsp / export on a workspace-derived log can have fidelity issues.
+        var (compilationDataPackHash, allProjectReferencesAdded) = await CreateCompilationDataPackAsync().ConfigureAwait(false);
+        if (!allProjectReferencesAdded)
+        {
+            // A dropped project reference means the stored compilation would silently differ
+            // from the workspace one, so the project is excluded rather than recorded broken.
+            return null;
+        }
+
+        var infoPack = new CompilationInfoPack()
+        {
+            ProjectFilePath = projectFilePath,
+            IsCSharp = isCSharp,
+            TargetFramework = targetFramework,
+            CompilerCallKind = CompilerCallKind.Regular,
+            IsWorkspace = true,
+            CommandLineArgsHash = WriteContentMessagePack(WorkspaceCommandLineSynthesizer.Synthesize(project, compilation)),
+            CompilationDataPackHash = compilationDataPackHash,
+        };
+
+        AddWorkspaceCompilationOptions(infoPack, compilation, isCSharp);
+        AddCore(infoPack);
+
+        return new CompilerCall(
+            projectFilePath: projectFilePath,
+            kind: CompilerCallKind.Regular,
+            targetFramework: targetFramework,
+            isCSharp: isCSharp,
+            isWorkspace: true);
+
+        async Task<(string CompilationDataPackHash, bool AllProjectReferencesAdded)> CreateCompilationDataPackAsync()
+        {
+            var allProjectReferencesAdded = true;
+            var firstSourceText = project.Documents.FirstOrDefault() is { } firstDocument
+                ? await firstDocument.GetTextAsync(cancellationToken).ConfigureAwait(false)
+                : null;
+            var dataPack = new CompilationDataPack()
+            {
+                ContentList = new(),
+                ValueMap = new(),
+                References = new(),
+                Analyzers = new(),
+                Resources = new(),
+                ChecksumAlgorithm = firstSourceText?.ChecksumAlgorithm ?? SourceHashAlgorithm.Sha256,
+                EmitPdb = false,
+                IncludesGeneratedText = true,
+            };
+
+            var outputFilePath = project.OutputFilePath;
+            var assemblyFileName = outputFilePath is not null
+                ? Path.GetFileName(outputFilePath)
+                : GetWorkspaceAssemblyFileName(project.AssemblyName, compilation.Options.OutputKind);
+            var outputDirectory = outputFilePath is not null
+                ? Path.GetDirectoryName(outputFilePath)
+                : null;
+
+            dataPack.ValueMap["assemblyFileName"] = assemblyFileName;
+            dataPack.ValueMap["outputDirectory"] = outputDirectory;
+            dataPack.ValueMap["xmlFilePath"] = null;
+            dataPack.ValueMap["compilationName"] = project.AssemblyName;
+
+            foreach (var document in project.Documents)
+            {
+                var sourceText = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                AddSourceText(dataPack, RawContentKind.SourceText, GetDocumentFilePath(document), sourceText);
+            }
+
+            foreach (var document in project.AdditionalDocuments)
+            {
+                var sourceText = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                AddSourceText(dataPack, RawContentKind.AdditionalText, GetDocumentFilePath(document), sourceText);
+            }
+
+            foreach (var document in project.AnalyzerConfigDocuments)
+            {
+                var sourceText = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                AddSourceText(dataPack, RawContentKind.AnalyzerConfig, GetDocumentFilePath(document), sourceText);
+            }
+
+            var generatedDocs = await project.GetSourceGeneratedDocumentsAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var document in generatedDocs)
+            {
+                var sourceText = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                AddSourceText(dataPack, RawContentKind.GeneratedText, GetDocumentFilePath(document), sourceText);
+            }
+
+            foreach (var reference in project.MetadataReferences)
+            {
+                if (reference is BasicMetadataReference basicRef)
+                {
+                    // A reference materialized from a compiler log: its file path is just the
+                    // original file name and typically does not exist on this machine, but it
+                    // retains the original PE images so store those directly.
+                    if (basicRef.Properties.Kind == MetadataImageKind.Module)
+                    {
+                        AddNetModuleImage(basicRef.Mvid, basicRef.ImageBytes);
+                        dataPack.References.Add(new ReferencePack()
+                        {
+                            Mvid = basicRef.Mvid,
+                            Kind = MetadataImageKind.Module,
+                            Aliases = [],
+                            FilePath = basicRef.FilePath,
+                        });
+                        continue;
+                    }
+
+                    var refInfo = AddEmittedAssembly(basicRef.FilePath ?? $"{basicRef.Mvid}.dll", new MemoryStream(basicRef.ImageBytes));
+                    foreach (var (moduleMvid, moduleImage) in basicRef.Modules.Skip(1))
+                    {
+                        AddNetModuleImage(moduleMvid, moduleImage);
+                    }
+
+                    dataPack.References.Add(new ReferencePack()
+                    {
+                        Mvid = refInfo.Mvid,
+                        Kind = basicRef.Properties.Kind,
+                        EmbedInteropTypes = basicRef.Properties.EmbedInteropTypes,
+                        Aliases = basicRef.Properties.Aliases,
+                        FilePath = basicRef.FilePath,
+                        AssemblyName = refInfo.AssemblyName,
+                        AssemblyInformationalVersion = refInfo.AssemblyInformationalVersion,
+                        NetModuleMvids = basicRef.Modules.Skip(1).Select(x => x.Mvid).ToImmutableArray(),
+                    });
+                }
+                else if (reference is PortableExecutableReference peRef)
+                {
+                    if (peRef.FilePath is not null)
+                    {
+                        var refInfo = AddAssembly(peRef.FilePath);
+                        dataPack.References.Add(new ReferencePack()
+                        {
+                            Mvid = refInfo.Mvid,
+                            Kind = peRef.Properties.Kind,
+                            EmbedInteropTypes = peRef.Properties.EmbedInteropTypes,
+                            Aliases = peRef.Properties.Aliases,
+                            FilePath = peRef.FilePath,
+                            AssemblyName = refInfo.AssemblyName,
+                            AssemblyInformationalVersion = refInfo.AssemblyInformationalVersion,
+                            NetModuleMvids = ImmutableArray<Guid>.Empty,
+                        });
+                    }
+                    else
+                    {
+                        Diagnostics.Add($"Skipping in-memory metadata reference in {project.Name}: {reference.Display}");
+                    }
+                }
+                else
+                {
+                    Diagnostics.Add($"Skipping metadata reference of unsupported type {reference.GetType().Name} in {project.Name}: {reference.Display}");
+                }
+            }
+
+            foreach (var projectRef in project.ProjectReferences)
+            {
+                if (!await TryAddProjectReferenceToDataPackAsync(dataPack, project, projectRef, cancellationToken).ConfigureAwait(false))
+                {
+                    allProjectReferencesAdded = false;
+                }
+            }
+
+            foreach (var analyzerReference in project.AnalyzerReferences)
+            {
+                if (analyzerReference is AnalyzerFileReference fileRef)
+                {
+                    var refInfo = AddAssembly(fileRef.FullPath);
+                    dataPack.Analyzers.Add(new AnalyzerPack()
+                    {
+                        Mvid = refInfo.Mvid,
+                        FilePath = fileRef.FullPath,
+                        AssemblyName = refInfo.AssemblyName,
+                        AssemblyInformationalVersion = refInfo.AssemblyInformationalVersion,
+                    });
+                }
+                else if (analyzerReference is IBasicAnalyzerReference)
+                {
+                    // A synthetic reference from this library's own analyzer hosts (e.g. the
+                    // None host's generated-text replay). Its output is captured through
+                    // GetSourceGeneratedDocumentsAsync so nothing is lost by skipping it.
+                }
+                else
+                {
+                    Diagnostics.Add($"Skipping analyzer reference of unsupported type {analyzerReference.GetType().Name} in {project.Name}: {analyzerReference.Display}. Reload the workspace with BasicAnalyzerKind.OnDisk or BasicAnalyzerKind.None to capture analyzers via file paths.");
+                }
+            }
+
+            if (compilation.Options.CryptoKeyFile is { Length: > 0 } keyFile)
+            {
+                var resolvedKeyFile = Path.IsPathRooted(keyFile) ? keyFile : Path.Combine(projectDirectory, keyFile);
+                if (File.Exists(resolvedKeyFile))
+                {
+                    AddContentFromDisk(dataPack, RawContentKind.CryptoKeyFile, resolvedKeyFile);
+                }
+            }
+
+            return (WriteContentMessagePack(dataPack), allProjectReferencesAdded);
+
+            // Documents loaded through MSBuildWorkspace carry fully qualified paths, but other
+            // hosts (AdhocWorkspace in particular) can hand out bare names and source generated
+            // documents get synthesized relative paths, so anchor those to the project directory
+            // to satisfy the rooted path contract on stored content.
+            string GetDocumentFilePath(TextDocument document)
+            {
+                var filePath = document.FilePath ?? document.Name;
+                return Path.IsPathRooted(filePath) ? filePath : Path.Combine(projectDirectory, filePath);
+            }
+
+            static string GetWorkspaceAssemblyFileName(string assemblyName, OutputKind outputKind) =>
+                outputKind switch
+                {
+                    OutputKind.NetModule => $"{assemblyName}.netmodule",
+                    OutputKind.ConsoleApplication => $"{assemblyName}.exe",
+                    OutputKind.WindowsApplication => $"{assemblyName}.exe",
+                    _ => $"{assemblyName}.dll",
+                };
+        }
+
+        void AddWorkspaceCompilationOptions(CompilationInfoPack infoPack, Compilation compilation, bool isCSharp)
+        {
+            infoPack.EmitOptionsHash = WriteContentMessagePack(MessagePackUtil.CreateEmitOptionsPack(new EmitOptions()));
+
+            if (isCSharp)
+            {
+                var parseOptions = (CSharpParseOptions)project.ParseOptions!;
+                infoPack.ParseOptionsHash = WriteContentMessagePack(
+                    MessagePackUtil.CreateCSharpParseOptionsPack(parseOptions));
+                infoPack.CompilationOptionsHash = WriteContentMessagePack(
+                    MessagePackUtil.CreateCSharpCompilationOptionsPack((CSharpCompilationOptions)compilation.Options));
+            }
+            else
+            {
+                var parseOptions = (VisualBasicParseOptions)project.ParseOptions!;
+                infoPack.ParseOptionsHash = WriteContentMessagePack(
+                    MessagePackUtil.CreateVisualBasicParseOptionsPack(parseOptions));
+                infoPack.CompilationOptionsHash = WriteContentMessagePack(
+                    MessagePackUtil.CreateVisualBasicCompilationOptionsPack((VisualBasicCompilationOptions)compilation.Options));
+            }
+        }
+    }
+
+    private void AddSourceText(CompilationDataPack dataPack, RawContentKind kind, string filePath, SourceText sourceText)
+    {
+        // The reader decodes stored content with SourceText.From which assumes UTF-8 unless
+        // the bytes begin with a detectable BOM, so an encoding that is neither UTF-8 nor
+        // preamble-emitting would not round trip. Re-encode those as UTF-8.
+        var encoding = sourceText.Encoding ?? ContentEncoding;
+        if (encoding.CodePage != ContentEncoding.CodePage && encoding.GetPreamble().Length == 0)
+        {
+            encoding = ContentEncoding;
+        }
+
+        using var stream = new MemoryStream();
+        using (var writer = Polyfill.NewStreamWriter(stream, encoding, leaveOpen: true))
+        {
+            sourceText.Write(writer);
+        }
+
+        stream.Position = 0;
+        AddContent(dataPack, kind, filePath, stream);
+    }
+
+    /// <summary>
+    /// Serialize a project-to-project reference. Prefers the dependency's on-disk
+    /// <see cref="Project.OutputFilePath"/> (which matches the consumer's TargetFramework), and only
+    /// falls back to emitting the dependency's in-memory <see cref="Compilation"/> when no compiled
+    /// output is available on disk. Returns <see langword="false"/> when the reference could not be
+    /// captured (a diagnostic is recorded in that case).
+    /// </summary>
+    private async Task<bool> TryAddProjectReferenceToDataPackAsync(CompilationDataPack dataPack, Project parentProject, ProjectReference projectRef, CancellationToken cancellationToken)
+    {
+        var dep = parentProject.Solution.GetProject(projectRef.ProjectId);
+        if (dep is null)
+        {
+            Diagnostics.Add($"Cannot resolve project reference {projectRef.ProjectId} in {parentProject.Name}");
+            return false;
+        }
+
+        if (dep.OutputFilePath is not null && File.Exists(dep.OutputFilePath))
+        {
+            AddReferencePack(AddAssembly(dep.OutputFilePath), dep.OutputFilePath);
+            return true;
+        }
+
+        // The emit cache is keyed by ProjectId: assembly names are not unique across a
+        // workspace (each TargetFramework flavor of a multi-targeted project shares one).
+        var displayPath = $"{dep.AssemblyName}.dll";
+        if (_emittedProjectMap.TryGetValue(dep.Id, out var cachedInfo))
+        {
+            AddReferencePack(cachedInfo, displayPath);
+            return true;
+        }
+
+        var depCompilation = await dep.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
+        if (depCompilation is null)
+        {
+            Diagnostics.Add($"Cannot get compilation for project reference {dep.Name} in {parentProject.Name}");
+            return false;
+        }
+
+        var memStream = new MemoryStream();
+        var emitResult = depCompilation.Emit(memStream, cancellationToken: cancellationToken);
+        if (!emitResult.Success)
+        {
+            var errors = string.Join(", ", emitResult.Diagnostics
+                .Where(static x => x.Severity == DiagnosticSeverity.Error)
+                .Select(static x => x.GetMessage()));
+            Diagnostics.Add($"Cannot emit compilation reference {depCompilation.AssemblyName} in {parentProject.Name}: {errors}");
+            return false;
+        }
+
+        memStream.Position = 0;
+        var emittedInfo = AddEmittedAssembly(displayPath, memStream);
+        _emittedProjectMap[dep.Id] = emittedInfo;
+        AddReferencePack(emittedInfo, displayPath);
+        return true;
+
+        void AddReferencePack(BuilderAssemblyData info, string filePath) =>
+            dataPack.References.Add(new ReferencePack()
+            {
+                Mvid = info.Mvid,
+                Kind = MetadataImageKind.Assembly,
+                EmbedInteropTypes = projectRef.EmbedInteropTypes,
+                Aliases = projectRef.Aliases,
+                FilePath = filePath,
+                AssemblyName = info.AssemblyName,
+                AssemblyInformationalVersion = info.AssemblyInformationalVersion,
+                NetModuleMvids = ImmutableArray<Guid>.Empty,
+            });
+    }
+
+    private BuilderAssemblyData AddEmittedAssembly(string displayPath, MemoryStream stream)
+    {
+        Debug.Assert(stream.Position == 0);
+        using var peReader = new PEReader(stream, PEStreamOptions.LeaveOpen);
+        var metadataReader = peReader.GetMetadataReader();
+        var identityData = RoslynUtil.ReadAssemblyIdentityData(metadataReader);
+        BuilderAssemblyData info = (identityData.Mvid, identityData.AssemblyName, identityData.AssemblyInformationalVersion, ImmutableArray<string>.Empty);
+
+        if (!_mvidToRefInfoMap.ContainsKey(info.Mvid))
+        {
+            var fullAssemblyName = metadataReader.GetAssemblyDefinition().GetAssemblyName().ToString();
+            stream.Position = 0;
+            WriteAssemblyEntry(info.Mvid, Path.GetFileName(displayPath), fullAssemblyName, stream);
+        }
+
+        stream.Position = 0;
+        return info;
+    }
+
+    /// <summary>
+    /// Store a netmodule from an in-memory PE image. Netmodules don't have an assembly
+    /// manifest so, like <see cref="AddNetModule"/>, this uses the module name in place of
+    /// the assembly name.
+    /// </summary>
+    private void AddNetModuleImage(Guid mvid, byte[] image)
+    {
+        if (_mvidToRefInfoMap.ContainsKey(mvid))
+        {
+            return;
+        }
+
+        using var stream = new MemoryStream(image);
+        using var peReader = new PEReader(stream, PEStreamOptions.LeaveOpen);
+        var metadataReader = peReader.GetMetadataReader();
+        var moduleName = metadataReader.GetString(metadataReader.GetModuleDefinition().Name);
+        stream.Position = 0;
+        WriteAssemblyEntry(mvid, moduleName, Path.GetFileNameWithoutExtension(moduleName), stream);
+    }
+
+    /// <summary>
+    /// Extract a TargetFramework moniker from a workspace <see cref="Project"/>. MSBuildWorkspace
+    /// names multi-targeted projects "AssemblyName(tfm)" — that's the most reliable signal and is
+    /// preferred. Falls back to the parent directory of <see cref="Project.OutputFilePath"/>, which
+    /// for default-layout SDK projects is the TFM (but for projects using <c>artifacts/</c> output
+    /// the directory is <c>{config}_{tfm}</c>, so this fallback is best-effort only).
+    /// </summary>
+    private static string? GetTargetFrameworkFromProject(Project project)
+    {
+        var name = project.Name;
+        var open = name.LastIndexOf('(');
+        var close = name.LastIndexOf(')');
+        if (open > 0 && close == name.Length - 1 && close > open + 1)
+        {
+            return name.Substring(open + 1, close - open - 1);
+        }
+
+        if (project.OutputFilePath is { } outputPath)
+        {
+            var parent = Path.GetFileName(Path.GetDirectoryName(outputPath));
+            if (!string.IsNullOrEmpty(parent))
+            {
+                return parent;
+            }
+        }
+
+        return null;
+    }
+
     private void AddCore(CompilationInfoPack infoPack)
     {
         var index = _compilationCount;
-        var entry = ZipArchive.CreateEntry(GetCompilerEntryName(index), CompressionLevel.Fastest);
+        var entry = CreateEntry(GetCompilerEntryName(index));
         using (var entryStream = entry.Open())
         {
             MessagePackSerializer.Serialize(entryStream, infoPack, SerializerOptions);
@@ -234,7 +688,7 @@ internal sealed class CompilerLogBuilder : IDisposable
 
         void WriteMetadata()
         {
-            var entry = ZipArchive.CreateEntry(MetadataFileName, CompressionLevel.Fastest);
+            var entry = CreateEntry(MetadataFileName);
             using var writer = Polyfill.NewStreamWriter(entry.Open(), ContentEncoding, leaveOpen: false);
             Metadata.Create(_compilationCount, MetadataVersion).Write(writer);
         }
@@ -256,7 +710,7 @@ internal sealed class CompilerLogBuilder : IDisposable
                     : null,
             };
             var contentHash = WriteContentMessagePack(pack);
-            var entry = ZipArchive.CreateEntry(LogInfoFileName, CompressionLevel.Fastest);
+            var entry = CreateEntry(LogInfoFileName);
             using var writer = Polyfill.NewStreamWriter(entry.Open(), ContentEncoding, leaveOpen: false);
             writer.WriteLine(contentHash);
         }
@@ -265,33 +719,23 @@ internal sealed class CompilerLogBuilder : IDisposable
     private void AddContent(CompilationDataPack dataPack, RawContentKind kind, string filePath, Stream stream)
     {
         var contentHash = WriteContent(stream);
-
-        dataPack.ContentList.Add(((int)kind, new ContentPack()
-        {
-            ContentHash = contentHash,
-            FilePath = filePath
-        }));
+        AddContentCore(dataPack, kind, filePath, contentHash);
     }
 
     private bool AddContentFromDisk(CompilationDataPack dataPack, RawContentKind kind, string filePath)
     {
         var contentHash = WriteContentFromDisk(filePath);
+        AddContentCore(dataPack, kind, filePath, contentHash);
+        return contentHash is not null;
+    }
+
+    private static void AddContentCore(CompilationDataPack dataPack, RawContentKind kind, string filePath, string? contentHash)
+    {
+        Debug.Assert(Path.IsPathRooted(filePath));
 
         dataPack.ContentList.Add(((int)kind, new ContentPack()
         {
             ContentHash = contentHash,
-            FilePath = filePath
-        }));
-
-        return contentHash is not null;
-    }
-
-    private void AddContent(CompilationDataPack dataPack, RawContentKind kind, string filePath, string content)
-    {
-        using var stream = new StringStream(content, ContentEncoding);
-        dataPack.ContentList.Add(((int)kind, new ContentPack()
-        {
-            ContentHash = WriteContent(stream),
             FilePath = filePath
         }));
     }
@@ -370,12 +814,10 @@ internal sealed class CompilerLogBuilder : IDisposable
     {
         if (!RoslynUtil.HasGeneratedFilesInPdb(args))
         {
-            dataPack.HasGeneratedFilesInPdb = false;
             dataPack.IncludesGeneratedText = false;
             return;
         }
 
-        dataPack.HasGeneratedFilesInPdb = true;
         try
         {
             var generatedFiles = RoslynUtil.ReadGeneratedFilesFromPdb(compilerCall, args);
@@ -435,7 +877,7 @@ internal sealed class CompilerLogBuilder : IDisposable
 
         if (_contentHashMap.Add(hashText))
         {
-            var entry = ZipArchive.CreateEntry(GetContentEntryName(hashText), CompressionLevel.Fastest);
+            var entry = CreateEntry(GetContentEntryName(hashText));
             using var entryStream = entry.Open();
             stream.Position = 0;
             stream.CopyTo(entryStream);
@@ -444,6 +886,16 @@ internal sealed class CompilerLogBuilder : IDisposable
         return hashText;
     }
 
+    /// <summary>
+    /// The command line parser does not resolve analyzer or metadata reference paths against the
+    /// base directory, that happens later when the compiler loads them. Do the same here so a
+    /// relative path on the command line isn't resolved against the process working directory.
+    /// </summary>
+    private static string ResolveOnDiskPath(string filePath, CommandLineArguments args) =>
+        !Path.IsPathRooted(filePath) && args.BaseDirectory is { } baseDirectory
+            ? Path.Combine(baseDirectory, filePath)
+            : filePath;
+
     private void AddReferences(CompilationDataPack dataPack, CommandLineArguments args)
     {
         var explicitModuleSet = new HashSet<Guid>();
@@ -451,15 +903,16 @@ internal sealed class CompilerLogBuilder : IDisposable
 
         foreach (var reference in args.MetadataReferences)
         {
+            var referencePath = ResolveOnDiskPath(reference.Reference, args);
             if (reference.Properties.Kind == MetadataImageKind.Assembly)
             {
-                var (mvid, assemblyName, assemblyInformationalVersion, netModuleNames) = AddAssembly(reference.Reference);
+                var (mvid, assemblyName, assemblyInformationalVersion, netModuleNames) = AddAssembly(referencePath);
 
                 var netModuleMvids = ImmutableArray<Guid>.Empty;
                 if (netModuleNames.Length > 0)
                 {
                     var mvidBuilder = ImmutableArray.CreateBuilder<Guid>(netModuleNames.Length);
-                    var assemblyDir = Path.GetDirectoryName(reference.Reference)!;
+                    var assemblyDir = Path.GetDirectoryName(referencePath)!;
                     foreach (var netModuleName in netModuleNames)
                     {
                         var netModulePath = Path.Combine(assemblyDir, netModuleName);
@@ -482,7 +935,7 @@ internal sealed class CompilerLogBuilder : IDisposable
                     Kind = reference.Properties.Kind,
                     EmbedInteropTypes = reference.Properties.EmbedInteropTypes,
                     Aliases = reference.Properties.Aliases,
-                    FilePath = reference.Reference,
+                    FilePath = referencePath,
                     AssemblyName = assemblyName,
                     AssemblyInformationalVersion = assemblyInformationalVersion,
                     NetModuleMvids = netModuleMvids,
@@ -495,13 +948,13 @@ internal sealed class CompilerLogBuilder : IDisposable
                 Debug.Assert(reference.Properties.Aliases.IsEmpty);
                 Debug.Assert(!reference.Properties.EmbedInteropTypes);
 
-                 var mvid = AddNetModule(reference.Reference);
+                 var mvid = AddNetModule(referencePath);
                  var pack = new ReferencePack()
                  {
                      Mvid = mvid,
                      Kind = MetadataImageKind.Module,
                      Aliases = [],
-                     FilePath = reference.Reference,
+                     FilePath = referencePath,
                  };
                  dataPack.References.Add(pack);
                  explicitModuleSet.Add(mvid);
@@ -635,11 +1088,12 @@ internal sealed class CompilerLogBuilder : IDisposable
     {
         foreach (var analyzer in args.AnalyzerReferences)
         {
-            var (mvid, assemblyName, assemblyInformationalVersion, _) = AddAssembly(analyzer.FilePath);
+            var analyzerPath = ResolveOnDiskPath(analyzer.FilePath, args);
+            var (mvid, assemblyName, assemblyInformationalVersion, _) = AddAssembly(analyzerPath);
             var pack = new AnalyzerPack()
             {
                 Mvid = mvid,
-                FilePath = analyzer.FilePath,
+                FilePath = analyzerPath,
                 AssemblyName = assemblyName,
                 AssemblyInformationalVersion = assemblyInformationalVersion
             };
@@ -668,17 +1122,13 @@ internal sealed class CompilerLogBuilder : IDisposable
             return info;
         }
 
-        var entry = ZipArchive.CreateEntry(GetAssemblyEntryName(info.Mvid), CompressionLevel.Fastest);
-        using var entryStream = entry.Open();
-        using var fileStream = RoslynUtil.OpenBuildFileForRead(filePath);
-        fileStream.CopyTo(entryStream);
-
         // There are some assemblies for which MetadataReader will return an AssemblyName which
         // fails ToString calls which is why we use AssemblyName.GetAssemblyName here.
         //
         // Example: .nuget\packages\microsoft.visualstudio.interop\17.2.32505.113\lib\net472\Microsoft.VisualStudio.Interop.dll
         var assemblyName = AssemblyName.GetAssemblyName(filePath);
-        _mvidToRefInfoMap[info.Mvid] = (Path.GetFileName(filePath), assemblyName.ToString());
+        using var fileStream = RoslynUtil.OpenBuildFileForRead(filePath);
+        WriteAssemblyEntry(info.Mvid, Path.GetFileName(filePath), assemblyName.ToString(), fileStream);
         return info;
 
         BuilderAssemblyData ReadBuilderAssemblyData(string filePath)
@@ -690,6 +1140,14 @@ internal sealed class CompilerLogBuilder : IDisposable
             var netModuleNames = RoslynUtil.GetNetModuleFileNames(metadataReader);
             return (identityData.Mvid, identityData.AssemblyName, identityData.AssemblyInformationalVersion, netModuleNames);
         }
+    }
+
+    private void WriteAssemblyEntry(Guid mvid, string fileName, string fullAssemblyName, Stream stream)
+    {
+        var entry = CreateEntry(GetAssemblyEntryName(mvid));
+        using var entryStream = entry.Open();
+        stream.CopyTo(entryStream);
+        _mvidToRefInfoMap[mvid] = (fileName, fullAssemblyName);
     }
 
     /// <summary>
@@ -712,7 +1170,7 @@ internal sealed class CompilerLogBuilder : IDisposable
             return mvid;
         }
 
-        var entry = ZipArchive.CreateEntry(GetAssemblyEntryName(mvid), CompressionLevel.Fastest);
+        var entry = CreateEntry(GetAssemblyEntryName(mvid));
         using var entryStream = entry.Open();
         using var fileStream = RoslynUtil.OpenBuildFileForRead(filePath);
         fileStream.CopyTo(entryStream);

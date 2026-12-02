@@ -5,4 +5,3 @@
 // process-global analyzer load-context state and the expensive shared fixtures simple to reason
 // about.
 [assembly: DoNotParallelize]
-

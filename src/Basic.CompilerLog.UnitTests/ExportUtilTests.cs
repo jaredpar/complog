@@ -24,6 +24,9 @@ public sealed class ExportUtilTests : TestBase
     {
     }
 
+    private static void AssertEqualIgnoringLineEndings(string expected, string actual) =>
+        Assert.AreEqual(expected.Replace("\r\n", "\n"), actual.Replace("\r\n", "\n"));
+
     private void TestExportRsp(
         int expectedCount,
         Action<string>? verifyExportCallback = null,
@@ -360,7 +363,17 @@ public sealed class ExportUtilTests : TestBase
     [TestMethod]
     public void StrongNameKey()
     {
-        TestExportRsp(Fixture.ConsoleSigned.Value.CompilerLogPath, expectedCount: 1, runBuild: false);
+        var keyBytes = ResourceLoader.GetResourceBlob("Key.snk");
+        TestExportRsp(
+            Fixture.ConsoleSigned.Value.CompilerLogPath,
+            expectedCount: 1,
+            verifyExportCallback: tempPath =>
+            {
+                var keyFilePath = Directory.GetFiles(tempPath, "*.snk", SearchOption.AllDirectories).Single();
+                StringAssert.StartsWith(keyFilePath, Path.Combine(tempPath, "src"));
+                AssertEx.SequenceEqual(keyBytes, File.ReadAllBytes(keyFilePath));
+            },
+            runBuild: false);
     }
 
 #if NET
@@ -368,10 +381,13 @@ public sealed class ExportUtilTests : TestBase
     public void ExportAll()
     {
         using var reader = CompilerLogReader.Create(Fixture.ClassLibMulti.Value.CompilerLogPath);
+        var pathMappingUtil = new IdentityPathMappingUtil();
+        reader.PathMappingUtil = pathMappingUtil;
         var exportUtil = new ExportUtil(reader, ExportOptions.ExcludeAnalyzers);
         exportUtil.ExportAll(RootDirectory, SdkUtil.GetSdkCompilerDirectories());
         Assert.IsTrue(Directory.Exists(Path.Combine(RootDirectory, "0")));
         Assert.IsTrue(Directory.Exists(Path.Combine(RootDirectory, "1")));
+        Assert.AreSame(pathMappingUtil, reader.PathMappingUtil);
     }
 
     [TestMethod]
@@ -507,7 +523,7 @@ public sealed class ExportUtilTests : TestBase
 
         using var writer = new StringWriter();
         ExportUtil.ExportRsp(args, writer);
-        Assert.AreEqual("""
+        AssertEqualIgnoringLineEndings("""
             "blah .cs"
             /r:blah .cs
             "a b.cs"
@@ -531,7 +547,7 @@ public sealed class ExportUtilTests : TestBase
 
         using var writer = new StringWriter();
         ExportUtil.ExportRsp(args, writer);
-        Assert.AreEqual("""
+        AssertEqualIgnoringLineEndings("""
             blah.cs
             /embed:"c:\blah\a,b=net472.cs"
 
@@ -565,16 +581,53 @@ public sealed class ExportUtilTests : TestBase
     }
 
     [TestMethod]
-    public void ContentBuilder_NormalizePathNull()
+    public void ContentBuilder_MapPath()
     {
         using var temp = new TempDir();
         var src = temp.NewDirectory("src");
+        var destination = temp.NewDirectory("dest");
         var builder = new ExportUtil.ContentBuilder(
-            destinationDirectory: temp.NewDirectory("dest"),
+            destinationDirectory: destination,
             originalSourceDirectory: src,
-            projectDirectory: src,
-            PathNormalizationUtil.Empty);
-        Assert.IsNull(builder.NormalizePath(null));
+            projectDirectory: src);
+
+        Assert.IsNull(builder.MapPath(null, PathMapKind.ProjectFile));
+        Assert.IsNull(builder.MapPath(null, RawContentKind.SourceText));
+
+        var projectFilePath = Path.Combine(src, "project.csproj");
+        Assert.AreEqual(
+            Path.Combine(destination, "src", "project.csproj"),
+            builder.MapPath(projectFilePath, PathMapKind.ProjectFile));
+
+        var rootedOutputPath = Path.Combine(src, "bin", "app.dll");
+        Assert.AreEqual(
+            Path.Combine(destination, "output", "app.dll"),
+            builder.MapPath(rootedOutputPath, "out"));
+
+        var relativeOutputPath = Path.Combine("obj", "ref.dll");
+        Assert.AreEqual(
+            Path.Combine("output", "ref.dll"),
+            builder.MapPath(relativeOutputPath, "refout"));
+    }
+
+    [TestMethod]
+    public void ContentBuilder_CryptoKeyFile()
+    {
+        using var temp = new TempDir();
+        using var state = new LogReaderState(temp.NewDirectory("state"));
+        var src = temp.NewDirectory("src");
+        var destination = temp.NewDirectory("dest");
+        var keyFilePath = Path.Combine(src, "key.snk");
+        var builder = new ExportUtil.ContentBuilder(
+            destination,
+            originalSourceDirectory: src,
+            projectDirectory: src);
+
+        var normalizedPath = builder.MapPath(keyFilePath, RawContentKind.CryptoKeyFile);
+
+        Assert.AreEqual(Path.Combine(destination, "src", "key.snk"), normalizedPath);
+        Assert.AreEqual(normalizedPath, builder.MapPath(keyFilePath, "keyfile"));
+        Assert.IsFalse(normalizedPath.Contains(state.CryptoKeyFileDirectory));
     }
 
 #if NET
@@ -622,7 +675,7 @@ public sealed class ExportUtilTests : TestBase
               <Project Path="console-{{TestUtil.TestTargetFramework}}/console-{{TestUtil.TestTargetFramework}}.csproj" />
             </Solution>
             """;
-        Assert.AreEqual(expectedSolution, solutionContent.Trim());
+        AssertEqualIgnoringLineEndings(expectedSolution, solutionContent.Trim());
 
         // Verify references directory exists
         var referencesDir = Path.Combine(tempDir.DirectoryPath, "references");
@@ -656,7 +709,7 @@ public sealed class ExportUtilTests : TestBase
 
             </Project>
             """;
-        Assert.AreEqual(expectedProject, projectContent.Trim());
+        AssertEqualIgnoringLineEndings(expectedProject, projectContent.Trim());
 
         // Verify source files were copied
         Assert.IsNotEmpty(Directory.GetFiles(projectDir, "*.cs"));
@@ -700,7 +753,7 @@ public sealed class ExportUtilTests : TestBase
               <Project Path="classlibmulti-{TestUtil.TestTargetFramework}/classlibmulti-{TestUtil.TestTargetFramework}.csproj" />
             </Solution>
             """;
-        Assert.AreEqual(expectedSolution, solutionContent.Trim());
+        AssertEqualIgnoringLineEndings(expectedSolution, solutionContent.Trim());
     }
 
     [TestMethod]
@@ -732,7 +785,7 @@ public sealed class ExportUtilTests : TestBase
 
             </Project>
             """;
-        Assert.AreEqual(expectedProject, projectContent.Trim());
+        AssertEqualIgnoringLineEndings(expectedProject, projectContent.Trim());
     }
 
     [TestMethod]
@@ -762,7 +815,7 @@ public sealed class ExportUtilTests : TestBase
 
             </Project>
             """;
-        Assert.AreEqual(expectedProject, projectContent.Trim());
+        AssertEqualIgnoringLineEndings(expectedProject, projectContent.Trim());
 
         AssertNoConfigFilesOnDisk(tempDir.DirectoryPath);
     }
@@ -791,7 +844,7 @@ public sealed class ExportUtilTests : TestBase
               <Project Path="classlibmulti-{TestUtil.TestTargetFramework}/classlibmulti-{TestUtil.TestTargetFramework}.csproj" />
             </Solution>
             """;
-        Assert.AreEqual(expectedSolution, solutionContent.Trim());
+        AssertEqualIgnoringLineEndings(expectedSolution, solutionContent.Trim());
 
         var projectDirs = Directory.GetDirectories(tempDir.DirectoryPath)
             .Where(d => !Path.GetFileName(d).Equals("references", StringComparison.OrdinalIgnoreCase))

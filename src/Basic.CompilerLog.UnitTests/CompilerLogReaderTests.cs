@@ -25,6 +25,22 @@ namespace Basic.CompilerLog.UnitTests;
 [TestClass]
 public sealed class CompilerLogReaderTests : TestBase
 {
+    private sealed class EmptyPathMappingUtil : PathMappingUtil
+    {
+        internal override bool IsEmpty => true;
+    }
+
+    private sealed class CryptoKeyPathMappingUtil(string cryptoKeyFilePath) : PathMappingUtil
+    {
+        internal override bool IsEmpty => true;
+
+        internal override string? MapPath(string? path, RawContentKind kind) =>
+            kind == RawContentKind.CryptoKeyFile
+                ? cryptoKeyFilePath
+                : path;
+
+    }
+
     public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
     public CompilerLogReaderTests()
@@ -146,7 +162,7 @@ public sealed class CompilerLogReaderTests : TestBase
     public void GetContentBytes()
     {
         using var reader = CompilerLogReader.Create(Fixture.ConsoleComplex.Value.CompilerLogPath);
-        reader.PathNormalizationUtil = new IdentityPathNormalizationUtil();
+        reader.PathMappingUtil = new IdentityPathMappingUtil();
         var compilerCall = reader.ReadCompilerCall(0);
         var any = false;
         foreach (var rawContent in reader.ReadAllRawContent(compilerCall, RawContentKind.AnalyzerConfig))
@@ -206,16 +222,44 @@ public sealed class CompilerLogReaderTests : TestBase
     }
 
     [TestMethod]
+    public void ReadArgumentsEmptyMapping()
+    {
+        using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath);
+        Assert.IsTrue(reader.PathNormalizationUtil.IsEmpty);
+        reader.PathMappingUtil = new EmptyPathMappingUtil();
+        var compilerCall = reader.ReadCompilerCall(0);
+
+        AssertEx.SequenceEqual(reader.ReadRawArguments(compilerCall), reader.ReadArguments(compilerCall));
+    }
+
+    [TestMethod]
     public void KeyFileDefault()
     {
         var keyBytes = ResourceLoader.GetResourceBlob("Key.snk");
         using var reader = CompilerLogReader.Create(Fixture.ConsoleSigned.Value.CompilerLogPath);
-        var data = reader.ReadCompilationData(0);
+        var compilerCall = reader.ReadCompilerCall(0);
+        var data = reader.ReadCompilationData(compilerCall);
 
         var cryptoKeyFile = data.CompilationOptions.CryptoKeyFile;
         Assert.IsNotNull(cryptoKeyFile);
-        StringAssert.StartsWith(cryptoKeyFile, reader.LogReaderState.CryptoKeyFileDirectory);
+        Assert.AreEqual(
+            reader.LogReaderState.CryptoKeyFileDirectory,
+            Path.GetDirectoryName(cryptoKeyFile));
+        Assert.IsTrue(File.Exists(cryptoKeyFile));
         Assert.IsTrue(keyBytes.SequenceEqual(File.ReadAllBytes(cryptoKeyFile)));
+
+        string? commandLineKeyFile = null;
+        foreach (var argument in reader.ReadArguments(compilerCall))
+        {
+            if (CompilerCommandLineUtil.TryParseOption(argument, out var option) &&
+                option.Name is "keyfile")
+            {
+                commandLineKeyFile = CompilerCommandLineUtil.MaybeRemoveQuotes(option.Value).ToString();
+                break;
+            }
+        }
+
+        Assert.AreEqual(data.CompilationOptions.CryptoKeyFile, commandLineKeyFile);
         reader.Dispose();
         Assert.IsFalse(File.Exists(cryptoKeyFile));
     }
@@ -242,6 +286,22 @@ public sealed class CompilerLogReaderTests : TestBase
         // State does own and it should cleanup
         state.Dispose();
         Assert.IsFalse(File.Exists(cryptoKeyFile));
+    }
+
+    [TestMethod]
+    public void KeyFileCustomPathMapping()
+    {
+        using var tempDir = new TempDir("keyfilepath");
+        var cryptoKeyFilePath = Path.Combine(tempDir.DirectoryPath, "custom", "key.snk");
+        var keyBytes = ResourceLoader.GetResourceBlob("Key.snk");
+        using var reader = CompilerLogReader.Create(Fixture.ConsoleSigned.Value.CompilerLogPath);
+        reader.PathMappingUtil = new CryptoKeyPathMappingUtil(cryptoKeyFilePath);
+
+        var data = reader.ReadCompilationData(0);
+
+        Assert.AreEqual(cryptoKeyFilePath, data.CompilationOptions.CryptoKeyFile);
+        AssertEx.SequenceEqual(keyBytes, File.ReadAllBytes(cryptoKeyFilePath));
+        Assert.IsFalse(Directory.Exists(reader.LogReaderState.CryptoKeyFileDirectory));
     }
 
     [TestMethod]
