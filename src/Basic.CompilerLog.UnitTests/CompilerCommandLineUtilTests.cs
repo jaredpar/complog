@@ -1,10 +1,11 @@
 using Basic.CompilerLog.Util;
 using Microsoft.CodeAnalysis.Options;
 using System.Text;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class CompilerCommandLineUtilTests
 {
     private static string NormalizeEmptyPath(string path, ReadOnlySpan<char> _) =>
@@ -13,98 +14,98 @@ public sealed class CompilerCommandLineUtilTests
     private static string NormalizeWindowsPath(string path, ReadOnlySpan<char> _) =>
         PathNormalizationUtil.WindowsToUnix.NormalizePath(path);
 
-    [Theory]
-    [InlineData("/reference:test.dll", true)]
-    [InlineData("/r:test.dll", true)]
-    [InlineData("/out:output.exe", true)]
-    [InlineData("/debug+", true)]
-    [InlineData("/debug-", true)]
-    [InlineData("/optimize", true)]
-    [InlineData("-reference:test.dll", true)]
-    [InlineData("-debug+", true)]
-    [InlineData("/nullable+", true)]
-    [InlineData("/nullable-", true)]
-    [InlineData("/warnaserror+:CA2000", true)]
-    [InlineData("/warnaserror-:CA2000", true)]
-    [InlineData("/REFERENCE:test.dll", true)]
-    [InlineData("/Reference:test.dll", true)]
-    [InlineData("/target:library", true)]
-    [InlineData("/t:exe", true)]
-    [InlineData("source.cs", false)]
-    [InlineData("path/to/file.cs", false)]
-    [InlineData("", false)]
-    [InlineData("reference:test.dll", false)]
-    [InlineData("//reference:test.dll", false)]
+    [TestMethod]
+    [DataRow("/reference:test.dll", true)]
+    [DataRow("/r:test.dll", true)]
+    [DataRow("/out:output.exe", true)]
+    [DataRow("/debug+", true)]
+    [DataRow("/debug-", true)]
+    [DataRow("/optimize", true)]
+    [DataRow("-reference:test.dll", true)]
+    [DataRow("-debug+", true)]
+    [DataRow("/nullable+", true)]
+    [DataRow("/nullable-", true)]
+    [DataRow("/warnaserror+:CA2000", true)]
+    [DataRow("/warnaserror-:CA2000", true)]
+    [DataRow("/REFERENCE:test.dll", true)]
+    [DataRow("/Reference:test.dll", true)]
+    [DataRow("/target:library", true)]
+    [DataRow("/t:exe", true)]
+    [DataRow("source.cs", false)]
+    [DataRow("path/to/file.cs", false)]
+    [DataRow("", false)]
+    [DataRow("reference:test.dll", false)]
+    [DataRow("//reference:test.dll", false)]
     public void IsOption(string arg, bool expected)
     {
-        Assert.Equal(expected, CompilerCommandLineUtil.IsOption(arg));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.IsOption(arg));
     }
 
-    [Theory]
-    [InlineData("reference", true)]
-    [InlineData("r", true)]
-    [InlineData("analyzer", true)]
-    [InlineData("a", true)]
-    [InlineData("additionalfile", true)]
-    [InlineData("analyzerconfig", true)]
-    [InlineData("resource", true)]
-    [InlineData("res", true)]
-    [InlineData("linkresource", true)]
-    [InlineData("linkres", true)]
-    [InlineData("sourcelink", true)]
-    [InlineData("ruleset", true)]
-    [InlineData("keyfile", true)]
-    [InlineData("link", true)]
-    [InlineData("l", true)]
-    [InlineData("out", true)]
-    [InlineData("refout", true)]
-    [InlineData("doc", true)]
-    [InlineData("generatedfilesout", true)]
-    [InlineData("pdb", true)]
-    [InlineData("errorlog", true)]
-    [InlineData("win32manifest", true)]
-    [InlineData("win32res", true)]
-    [InlineData("win32icon", true)]
-    [InlineData("addmodule", true)]
-    [InlineData("appconfig", true)]
-    [InlineData("lib", true)]
-    [InlineData("debug", false)]
-    [InlineData("optimize", false)]
-    [InlineData("target", false)]
-    [InlineData("nullable", false)]
-    [InlineData("unsafe", false)]
-    [InlineData("platform", false)]
-    [InlineData("unknown", false)]
-    [InlineData("", false)]
+    [TestMethod]
+    [DataRow("reference", true)]
+    [DataRow("r", true)]
+    [DataRow("analyzer", true)]
+    [DataRow("a", true)]
+    [DataRow("additionalfile", true)]
+    [DataRow("analyzerconfig", true)]
+    [DataRow("resource", true)]
+    [DataRow("res", true)]
+    [DataRow("linkresource", true)]
+    [DataRow("linkres", true)]
+    [DataRow("sourcelink", true)]
+    [DataRow("ruleset", true)]
+    [DataRow("keyfile", true)]
+    [DataRow("link", true)]
+    [DataRow("l", true)]
+    [DataRow("out", true)]
+    [DataRow("refout", true)]
+    [DataRow("doc", true)]
+    [DataRow("generatedfilesout", true)]
+    [DataRow("pdb", true)]
+    [DataRow("errorlog", true)]
+    [DataRow("win32manifest", true)]
+    [DataRow("win32res", true)]
+    [DataRow("win32icon", true)]
+    [DataRow("addmodule", true)]
+    [DataRow("appconfig", true)]
+    [DataRow("lib", true)]
+    [DataRow("debug", false)]
+    [DataRow("optimize", false)]
+    [DataRow("target", false)]
+    [DataRow("nullable", false)]
+    [DataRow("unsafe", false)]
+    [DataRow("platform", false)]
+    [DataRow("unknown", false)]
+    [DataRow("", false)]
     public void IsPathOption(string optionName, bool expected)
     {
         var option = new CompilerCommandLineUtil.OptionParts('/', optionName, CompilerCommandLineUtil.OptionSuffix.Colon, "");
-        Assert.Equal(expected, CompilerCommandLineUtil.IsPathOption(option));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.IsPathOption(option));
     }
 
-    [Theory]
-    [InlineData("/embed", false)]
-    [InlineData("-embed", false)]
-    [InlineData("-embed:hello", true)]
+    [TestMethod]
+    [DataRow("/embed", false)]
+    [DataRow("-embed", false)]
+    [DataRow("-embed:hello", true)]
     public void IsPathOption_Embed(string option, bool expected)
     {
-        Assert.Equal(expected, CompilerCommandLineUtil.IsPathOption(option));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.IsPathOption(option));
     }
 
-    [Theory]
-    [InlineData("/reference:test.dll", true, '/', true, "reference", "test.dll")]
-    [InlineData("/r:test.dll", true, '/', true, "r", "test.dll")]
-    [InlineData("/out:output.exe", true, '/', true, "out", "output.exe")]
-    [InlineData("/debug+", true, '/', false, "debug", "")]
-    [InlineData("/debug-", true, '/', false, "debug", "")]
-    [InlineData("/optimize", true, '/', false, "optimize", "")]
-    [InlineData("-reference:test.dll", true, '-', true, "reference", "test.dll")]
-    [InlineData("-debug+", true, '-', false, "debug", "")]
-    [InlineData("/REFERENCE:Test.dll", true, '/', true, "reference", "Test.dll")]
-    [InlineData("/Reference:Test.dll", true, '/', true, "reference", "Test.dll")]
-    [InlineData("/nullable:enable", true, '/', true, "nullable", "enable")]
-    [InlineData("/target:library", true, '/', true, "target", "library")]
-    [InlineData("source.cs", false, default(char), false, "", "")]
+    [TestMethod]
+    [DataRow("/reference:test.dll", true, '/', true, "reference", "test.dll")]
+    [DataRow("/r:test.dll", true, '/', true, "r", "test.dll")]
+    [DataRow("/out:output.exe", true, '/', true, "out", "output.exe")]
+    [DataRow("/debug+", true, '/', false, "debug", "")]
+    [DataRow("/debug-", true, '/', false, "debug", "")]
+    [DataRow("/optimize", true, '/', false, "optimize", "")]
+    [DataRow("-reference:test.dll", true, '-', true, "reference", "test.dll")]
+    [DataRow("-debug+", true, '-', false, "debug", "")]
+    [DataRow("/REFERENCE:Test.dll", true, '/', true, "reference", "Test.dll")]
+    [DataRow("/Reference:Test.dll", true, '/', true, "reference", "Test.dll")]
+    [DataRow("/nullable:enable", true, '/', true, "nullable", "enable")]
+    [DataRow("/target:library", true, '/', true, "target", "library")]
+    [DataRow("source.cs", false, default(char), false, "", "")]
     public void TryParseOption(
         string arg,
         bool expectedResult,
@@ -114,176 +115,176 @@ public sealed class CompilerCommandLineUtilTests
         string expectedValue)
     {
         var result = CompilerCommandLineUtil.TryParseOption(arg, out var optionParts);
-        Assert.Equal(expectedResult, result);
+        Assert.AreEqual(expectedResult, result);
 
         if (result)
         {
-            Assert.Equal(expectedPrefix, optionParts.Prefix);
-            Assert.Equal(expectedHasColon, optionParts.HasColon);
-            Assert.Equal(expectedName, optionParts.Name.ToString());
-            Assert.Equal(expectedValue, optionParts.Value.ToString());
+            Assert.AreEqual(expectedPrefix, optionParts.Prefix);
+            Assert.AreEqual(expectedHasColon, optionParts.HasColon);
+            Assert.AreEqual(expectedName, optionParts.Name.ToString());
+            Assert.AreEqual(expectedValue, optionParts.Value.ToString());
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void TryParseOption_LowercasesOptionName()
     {
-        Assert.True(CompilerCommandLineUtil.TryParseOption("/REFERENCE:Test.dll", out var option));
-        Assert.Equal("reference", option.Name.ToString());
+        Assert.IsTrue(CompilerCommandLineUtil.TryParseOption("/REFERENCE:Test.dll", out var option));
+        Assert.AreEqual("reference", option.Name.ToString());
 
-        Assert.True(CompilerCommandLineUtil.TryParseOption("/Reference:Test.dll", out option));
-        Assert.Equal("reference", option.Name.ToString());
+        Assert.IsTrue(CompilerCommandLineUtil.TryParseOption("/Reference:Test.dll", out option));
+        Assert.AreEqual("reference", option.Name.ToString());
 
-        Assert.True(CompilerCommandLineUtil.TryParseOption("/TARGET:library", out option));
-        Assert.Equal("target", option.Name.ToString());
+        Assert.IsTrue(CompilerCommandLineUtil.TryParseOption("/TARGET:library", out option));
+        Assert.AreEqual("target", option.Name.ToString());
     }
 
-    [Theory]
-    [InlineData(@"/reference:a,b")]
-    [InlineData(@"/reference:""a"",b")]
+    [TestMethod]
+    [DataRow(@"/reference:a,b")]
+    [DataRow(@"/reference:""a"",b")]
     public void TryParseOption_References(string str)
     {
-        Assert.True(CompilerCommandLineUtil.TryParseOption(str, out var option));
-        Assert.True(CompilerCommandLineUtil.IsPathOption(option));
-        Assert.Equal("reference", option.Name);
+        Assert.IsTrue(CompilerCommandLineUtil.TryParseOption(str, out var option));
+        Assert.IsTrue(CompilerCommandLineUtil.IsPathOption(option));
+        Assert.AreEqual("reference", option.Name.ToString());
     }
 
-    [Theory]
-    [InlineData("/errorlog:build.sarif", "build.sarif", "")]
-    [InlineData("/errorlog:build.sarif,version=2", "build.sarif", "version=2")]
-    [InlineData("/errorlog:build.sarif,version=2.1", "build.sarif", "version=2.1")]
-    [InlineData("/errorlog:path/to/build.sarif", "path/to/build.sarif", "")]
-    [InlineData("/errorlog:path/to/build.sarif,version=1", "path/to/build.sarif", "version=1")]
+    [TestMethod]
+    [DataRow("/errorlog:build.sarif", "build.sarif", "")]
+    [DataRow("/errorlog:build.sarif,version=2", "build.sarif", "version=2")]
+    [DataRow("/errorlog:build.sarif,version=2.1", "build.sarif", "version=2.1")]
+    [DataRow("/errorlog:path/to/build.sarif", "path/to/build.sarif", "")]
+    [DataRow("/errorlog:path/to/build.sarif,version=1", "path/to/build.sarif", "version=1")]
     public void ParseErrorLogArgument(string arg, string expectedPath, string expectedVersion)
     {
-        Assert.True(CompilerCommandLineUtil.TryParseOption(arg, out var option));
+        Assert.IsTrue(CompilerCommandLineUtil.TryParseOption(arg, out var option));
         CompilerCommandLineUtil.ParseErrorLogArgument(option, out var path, out var version);
-        Assert.Equal(expectedPath, path.ToString());
-        Assert.Equal(expectedVersion, version.ToString());
+        Assert.AreEqual(expectedPath, path.ToString());
+        Assert.AreEqual(expectedVersion, version.ToString());
     }
 
-    [Theory]
-    [InlineData("/errorlog:\"path with spaces/build.sarif\"", "path with spaces/build.sarif", "")]
-    [InlineData("/errorlog:\"path with spaces/build.sarif,version=2\"", "path with spaces/build.sarif", "version=2")]
+    [TestMethod]
+    [DataRow("/errorlog:\"path with spaces/build.sarif\"", "path with spaces/build.sarif", "")]
+    [DataRow("/errorlog:\"path with spaces/build.sarif,version=2\"", "path with spaces/build.sarif", "version=2")]
     public void ParseErrorLogArgument_QuotedPath(string arg, string expectedPath, string expectedVersion)
     {
-        Assert.True(CompilerCommandLineUtil.TryParseOption(arg, out var option));
+        Assert.IsTrue(CompilerCommandLineUtil.TryParseOption(arg, out var option));
         CompilerCommandLineUtil.ParseErrorLogArgument(option, out var path, out var version);
-        Assert.Equal(expectedPath, path.ToString());
-        Assert.Equal(expectedVersion, version.ToString());
+        Assert.AreEqual(expectedPath, path.ToString());
+        Assert.AreEqual(expectedVersion, version.ToString());
     }
 
-    [Theory]
-    [InlineData("/errorlog:build.sarif", "/errorlog:build.sarif")]
-    [InlineData("/errorlog:build.sarif,version=2", @"/errorlog:""build.sarif,version=2""")]
+    [TestMethod]
+    [DataRow("/errorlog:build.sarif", "/errorlog:build.sarif")]
+    [DataRow("/errorlog:build.sarif,version=2", @"/errorlog:""build.sarif,version=2""")]
     public void MapArgument_ErrorLog_NoSpaces(string arg, string expected)
     {
-        Assert.Equal(expected, CompilerCommandLineUtil.MapArgument(arg, NormalizeEmptyPath));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.MapArgument(arg, NormalizeEmptyPath));
     }
 
-    [Theory]
-    [InlineData(@"/errorlog:c:\src\build.sarif", "/errorlog:/code/src/build.sarif")]
-    [InlineData(@"/errorlog:c:\src\build.sarif,version=2", @"/errorlog:""/code/src/build.sarif,version=2""")]
+    [TestMethod]
+    [DataRow(@"/errorlog:c:\src\build.sarif", "/errorlog:/code/src/build.sarif")]
+    [DataRow(@"/errorlog:c:\src\build.sarif,version=2", @"/errorlog:""/code/src/build.sarif,version=2""")]
     public void MapArgument_ErrorLog_NormalizesPath(string arg, string expected)
     {
-        Assert.Equal(expected, CompilerCommandLineUtil.MapArgument(arg, NormalizeWindowsPath));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.MapArgument(arg, NormalizeWindowsPath));
     }
 
-    [Theory]
-    [InlineData(@"/errorlog:""c:\path with spaces\build.sarif""", @"/errorlog:""/code/path with spaces/build.sarif""")]
-    [InlineData(@"/errorlog:""c:\path with spaces\build.sarif,version=2""", @"/errorlog:""/code/path with spaces/build.sarif,version=2""")]
+    [TestMethod]
+    [DataRow(@"/errorlog:""c:\path with spaces\build.sarif""", @"/errorlog:""/code/path with spaces/build.sarif""")]
+    [DataRow(@"/errorlog:""c:\path with spaces\build.sarif,version=2""", @"/errorlog:""/code/path with spaces/build.sarif,version=2""")]
     public void MapArgument_ErrorLog_QuotedPathWithSpaces(string arg, string expected)
     {
-        Assert.Equal(expected, CompilerCommandLineUtil.MapArgument(arg, NormalizeWindowsPath));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.MapArgument(arg, NormalizeWindowsPath));
     }
 
-    [Theory]
-    [InlineData("simple.cs", "simple.cs")]
-    [InlineData("path/to/file.cs", "path/to/file.cs")]
-    [InlineData("path with spaces/file.cs", "\"path with spaces/file.cs\"")]
-    [InlineData("my file.cs", "\"my file.cs\"")]
-    [InlineData("nospaces", "nospaces")]
+    [TestMethod]
+    [DataRow("simple.cs", "simple.cs")]
+    [DataRow("path/to/file.cs", "path/to/file.cs")]
+    [DataRow("path with spaces/file.cs", "\"path with spaces/file.cs\"")]
+    [DataRow("my file.cs", "\"my file.cs\"")]
+    [DataRow("nospaces", "nospaces")]
     public void MaybeQuotePath(string path, string expected)
     {
-        Assert.Equal(expected, CompilerCommandLineUtil.MaybeQuotePath(path));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.MaybeQuotePath(path));
     }
 
-    [Theory]
-    [InlineData("\"quoted\"", true)]
-    [InlineData("\"path with spaces\"", true)]
-    [InlineData("\"\"", true)]
-    [InlineData("unquoted", false)]
-    [InlineData("\"only start", false)]
-    [InlineData("only end\"", false)]
-    [InlineData("\"", false)]
-    [InlineData("", false)]
+    [TestMethod]
+    [DataRow("\"quoted\"", true)]
+    [DataRow("\"path with spaces\"", true)]
+    [DataRow("\"\"", true)]
+    [DataRow("unquoted", false)]
+    [DataRow("\"only start", false)]
+    [DataRow("only end\"", false)]
+    [DataRow("\"", false)]
+    [DataRow("", false)]
     public void IsQuoted(string value, bool expected)
     {
-        Assert.Equal(expected, CompilerCommandLineUtil.IsQuoted(value));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.IsQuoted(value));
     }
 
-    [Theory]
-    [InlineData("\"quoted\"", "quoted")]
-    [InlineData("\"path with spaces\"", "path with spaces")]
-    [InlineData("unquoted", "unquoted")]
-    [InlineData("noquotes", "noquotes")]
+    [TestMethod]
+    [DataRow("\"quoted\"", "quoted")]
+    [DataRow("\"path with spaces\"", "path with spaces")]
+    [DataRow("unquoted", "unquoted")]
+    [DataRow("noquotes", "noquotes")]
     public void MaybeRemoveQuotes_String(string value, string expected)
     {
-        Assert.Equal(expected, CompilerCommandLineUtil.MaybeRemoveQuotes(value));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.MaybeRemoveQuotes(value));
     }
 
-    [Theory]
-    [InlineData("\"quoted\"", "quoted")]
-    [InlineData("\"path with spaces\"", "path with spaces")]
-    [InlineData("unquoted", "unquoted")]
+    [TestMethod]
+    [DataRow("\"quoted\"", "quoted")]
+    [DataRow("\"path with spaces\"", "path with spaces")]
+    [DataRow("unquoted", "unquoted")]
     public void MaybeRemoveQuotes_Span(string value, string expected)
     {
         ReadOnlySpan<char> span = value;
         var result = CompilerCommandLineUtil.MaybeRemoveQuotes(span);
-        Assert.Equal(expected, result.ToString());
+        Assert.AreEqual(expected, result.ToString());
     }
 
-    [Theory]
-    [InlineData("/debug+", "/debug+")]
-    [InlineData("/optimize", "/optimize")]
-    [InlineData("/target:library", "/target:library")]
-    [InlineData("/nullable:enable", "/nullable:enable")]
+    [TestMethod]
+    [DataRow("/debug+", "/debug+")]
+    [DataRow("/optimize", "/optimize")]
+    [DataRow("/target:library", "/target:library")]
+    [DataRow("/nullable:enable", "/nullable:enable")]
     public void MapArgument_NonPathOptions_ReturnsUnchanged(string arg, string expected)
     {
-        Assert.Equal(expected, CompilerCommandLineUtil.MapArgument(arg, NormalizeEmptyPath));
+        Assert.AreEqual(expected, CompilerCommandLineUtil.MapArgument(arg, NormalizeEmptyPath));
     }
 
-    [Fact]
+    [TestMethod]
     public void MapArgument_SourceFile_NormalizesPath()
     {
         var result = CompilerCommandLineUtil.MapArgument(@"c:\src\file.cs", NormalizeWindowsPath);
-        Assert.Equal("/code/src/file.cs", result);
+        Assert.AreEqual("/code/src/file.cs", result);
     }
 
-    [Fact]
+    [TestMethod]
     public void MapArgument_QuotedSourceFile_NormalizesPath()
     {
         var result = CompilerCommandLineUtil.MapArgument(@"""c:\src\my file.cs""", NormalizeWindowsPath);
-        Assert.Equal("\"/code/src/my file.cs\"", result);
+        Assert.AreEqual("\"/code/src/my file.cs\"", result);
     }
 
-    [Theory]
-    [InlineData(@"/reference:a,b", "a-b-")]
-    [InlineData(@"/reference:a,""b c""", "a-b c-")]
-    [InlineData(@"/reference:a,""b c"",d", "a-b c-d-")]
-    [InlineData(@"/reference:""a,b""", "a,b-")]
-    [InlineData(@"/reference:""a,b"",c", "a,b-c-")]
-    [InlineData(@"/reference:a,""b,c"",d", "a-b,c-d-")]
+    [TestMethod]
+    [DataRow(@"/reference:a,b", "a-b-")]
+    [DataRow(@"/reference:a,""b c""", "a-b c-")]
+    [DataRow(@"/reference:a,""b c"",d", "a-b c-d-")]
+    [DataRow(@"/reference:""a,b""", "a,b-")]
+    [DataRow(@"/reference:""a,b"",c", "a,b-c-")]
+    [DataRow(@"/reference:a,""b,c"",d", "a-b,c-d-")]
     public void MapArgument_PathList(string optionText, string expected)
     {
         var builder = new StringBuilder(expected.Length);
-        Assert.True(CompilerCommandLineUtil.TryParseOption(optionText, out var option));
-        Assert.Equal(optionText, CompilerCommandLineUtil.NormalizePathOption(option, (x, _) =>
+        Assert.IsTrue(CompilerCommandLineUtil.TryParseOption(optionText, out var option));
+        Assert.AreEqual(optionText, CompilerCommandLineUtil.NormalizePathOption(option, (x, _) =>
         {
             builder.Append(x);
             builder.Append('-');
             return x;
         }));
-        Assert.Equal(expected, builder.ToString());
+        Assert.AreEqual(expected, builder.ToString());
     }
 }

@@ -1,6 +1,6 @@
 
 using Basic.CompilerLog.Util;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 #if NET
 using System.Runtime.Loader;
@@ -8,29 +8,29 @@ using System.Runtime.Loader;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public class LogReaderStateTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public LogReaderStateTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(LogReaderState))
+    public LogReaderStateTests()
+        : base(nameof(LogReaderState))
     {
-        Fixture = fixture;
     }
 
-    [Fact]
+    [TestMethod]
     public void DisposeCleansUpDirectories()
     {
         var state = new Util.LogReaderState(baseDir: Root.NewDirectory());
         Directory.CreateDirectory(state.AnalyzerDirectory);
         state.Dispose();
-        Assert.True(Directory.Exists(state.BaseDirectory));
+        Assert.IsTrue(Directory.Exists(state.BaseDirectory));
     }
 
     /// <summary>
     /// Don't throw if state can't clean up the directories because they are locked.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void DisposeDirectoryLocked()
     {
         var state = new Util.LogReaderState(baseDir: Root.NewDirectory());
@@ -40,74 +40,74 @@ public class LogReaderStateTests : TestBase
         fileStream.Dispose();
     }
 
-    [Fact]
+    [TestMethod]
     public void CreateBasicAnalyzerHostBadKind()
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath, BasicAnalyzerKind.None);
-        Assert.Throws<InvalidOperationException>(() => BasicAnalyzerHost.Create(
+        Assert.ThrowsExactly<InvalidOperationException>(() => BasicAnalyzerHost.Create(
             reader,
             (BasicAnalyzerKind)42,
             reader.ReadCompilerCall(0),
             []));
     }
 
-    [Fact]
+    [TestMethod]
     public void DisposeGuards()
     {
         var state = new Util.LogReaderState(baseDir: Root.NewDirectory());
         state.Dispose();
-        Assert.True(state.IsDisposed);
-        Assert.Throws<ObjectDisposedException>(() => state.GetOrCreateBasicAnalyzerHost(null!, BasicAnalyzerKind.InMemory, null!));
+        Assert.IsTrue(state.IsDisposed);
+        Assert.ThrowsExactly<ObjectDisposedException>(() => state.GetOrCreateBasicAnalyzerHost(null!, BasicAnalyzerKind.InMemory, null!));
     }
 
-    [Fact]
+    [TestMethod]
     public void CreatesLockFile()
     {
         // Lock files are only created when using the default temp directory (baseDir: null)
         using var state = new Util.LogReaderState();
         var dirName = Path.GetFileName(state.BaseDirectory);
         var lockPath = Path.Combine(CommonUtil.GetLocksDirectory(), dirName + ".lock");
-        Assert.True(File.Exists(lockPath));
+        Assert.IsTrue(File.Exists(lockPath));
 
         // Lock should prevent external exclusive access
-        Assert.Throws<IOException>(() => new FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None));
+        Assert.ThrowsExactly<IOException>(() => new FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None));
     }
 
-    [Fact]
+    [TestMethod]
     public void CleanupDoesNotDeleteActiveState()
     {
         // Lock files and cleanup only apply to the default temp directory
         using var state1 = new Util.LogReaderState();
-        Assert.True(Directory.Exists(state1.BaseDirectory));
+        Assert.IsTrue(Directory.Exists(state1.BaseDirectory));
 
         // A second state in the same default parent should not delete the first
         using var state2 = new Util.LogReaderState();
-        Assert.True(Directory.Exists(state1.BaseDirectory));
-        Assert.True(Directory.Exists(state2.BaseDirectory));
+        Assert.IsTrue(Directory.Exists(state1.BaseDirectory));
+        Assert.IsTrue(Directory.Exists(state2.BaseDirectory));
     }
 
-    [Fact]
+    [TestMethod]
     public void NoLockFileWithCustomBaseDir()
     {
         var state = new Util.LogReaderState(baseDir: Root.NewDirectory());
         var dirName = Path.GetFileName(state.BaseDirectory);
         var lockPath = Path.Combine(CommonUtil.GetLocksDirectory(), dirName + ".lock");
-        Assert.False(File.Exists(lockPath));
+        Assert.IsFalse(File.Exists(lockPath));
         state.Dispose();
     }
 
-    [Fact]
+    [TestMethod]
     public void DisposeCleansUpLockFile()
     {
         var state = new Util.LogReaderState();
         var dirName = Path.GetFileName(state.BaseDirectory);
         var lockPath = Path.Combine(CommonUtil.GetLocksDirectory(), dirName + ".lock");
-        Assert.True(File.Exists(lockPath));
+        Assert.IsTrue(File.Exists(lockPath));
         state.Dispose();
-        Assert.False(File.Exists(lockPath));
+        Assert.IsFalse(File.Exists(lockPath));
     }
 
-    [Fact]
+    [TestMethod]
     public void CleanupDeletesStaleSiblingOnConstruction()
     {
         // Create a stale directory that simulates a previous run (no lock held)
@@ -119,10 +119,10 @@ public class LogReaderStateTests : TestBase
 
         // Creating a new state should clean up the stale sibling
         using var state = new Util.LogReaderState();
-        Assert.False(Directory.Exists(staleDir));
+        Assert.IsFalse(Directory.Exists(staleDir));
     }
 
-    [Fact]
+    [TestMethod]
     public void CleanupDeletesStaleSiblingWithUnheldLockFile()
     {
         // A sibling directory with an unheld lock file simulates a crashed process that left its
@@ -139,10 +139,10 @@ public class LogReaderStateTests : TestBase
 
         // Creating a new state should clean up the stale sibling
         using var state = new Util.LogReaderState();
-        Assert.False(Directory.Exists(staleDir));
+        Assert.IsFalse(Directory.Exists(staleDir));
     }
 
-    [Fact]
+    [TestMethod]
     public void CleanupPreservesSiblingWithHeldLockFile()
     {
         // A sibling directory whose lock file is held open (FileShare.None) is owned by a live
@@ -159,7 +159,7 @@ public class LogReaderStateTests : TestBase
 
         using (var state = new Util.LogReaderState())
         {
-            Assert.True(Directory.Exists(siblingDir));
+            Assert.IsTrue(Directory.Exists(siblingDir));
         }
 
         // Manual cleanup of the simulated sibling
@@ -169,12 +169,12 @@ public class LogReaderStateTests : TestBase
     }
 
 #if NET
-    [Fact]
+    [TestMethod]
     public void CustomAssemblyLoadContext()
     {
         var alc = new AssemblyLoadContext("Custom", isCollectible: true);
         var options = new Util.LogReaderState(alc);
-        Assert.Same(alc, options.CompilerLoadContext);
+        Assert.AreSame(alc, options.CompilerLoadContext);
         alc.Unload();
     }
 #endif

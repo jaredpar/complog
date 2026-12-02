@@ -1,22 +1,22 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using Basic.CompilerLog.Util;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using System.Text;
-using Xunit;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class CompilerLogBuilderTests : TestBase
 {
-    public SolutionFixture Fixture { get; }
+    public SolutionFixture Fixture => AssemblyFixtures.SolutionFixture;
 
-    public CompilerLogBuilderTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, SolutionFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(CompilerLogBuilderTests))
+    public CompilerLogBuilderTests()
+        : base(nameof(CompilerLogBuilderTests))
     {
-        Fixture = fixture;
     }
 
     private void WithCompilerCall(Action<CompilerLogBuilder, CompilerCall, IReadOnlyCollection<string>> action)
@@ -35,14 +35,14 @@ public sealed class CompilerLogBuilderTests : TestBase
     /// We should be able to create log files that are resilient to artifacts missing on disk. Basically we can create
     /// a <see cref="CompilationData"/> for this scenario, it will have diagnostics.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void MissingFileSourceLink()
     {
         WithCompilerCall((builder, compilerCall, _) =>
         {
             // Add a source link that doesn't exist
             builder.AddFromDisk(compilerCall, ["/sourcelink:does-not-exist.txt"]);
-            Assert.NotEmpty(builder.Diagnostics);
+            Assert.IsNotEmpty(builder.Diagnostics);
         });
     }
 
@@ -51,7 +51,7 @@ public sealed class CompilerLogBuilderTests : TestBase
     /// happens later when the compiler loads them) so a relative path has to be resolved against
     /// the base directory here, not the process working directory.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void AddWithRelativeAnalyzerAndReferencePaths()
     {
         WithCompilerCall((builder, compilerCall, _) =>
@@ -64,22 +64,22 @@ public sealed class CompilerLogBuilderTests : TestBase
                 Path.Combine(projectDirectory, "relative.csproj"),
                 compilerFilePath: compilerCall.CompilerFilePath);
             builder.AddFromDisk(compilerCall, [$"/analyzer:{fileName}", $"/reference:{fileName}"]);
-            Assert.Empty(builder.Diagnostics);
+            Assert.IsEmpty(builder.Diagnostics);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void RulesetMissing()
     {
         WithCompilerCall((builder, compilerCall, _) =>
         {
             // Add a ruleset that doesn't exist
             builder.AddFromDisk(compilerCall, ["/ruleset:does-not-exist.ruleset"]);
-            Assert.NotEmpty(builder.Diagnostics);
+            Assert.IsNotEmpty(builder.Diagnostics);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void RulesetInvalidXml()
     {
         WithCompilerCall((builder, compilerCall, _) =>
@@ -88,11 +88,11 @@ public sealed class CompilerLogBuilderTests : TestBase
             var filePath = Path.Combine(RootDirectory, "invalid.ruleset");
             File.WriteAllText(filePath, "not valid xml");
             builder.AddFromDisk(compilerCall, [$"/ruleset:{filePath}"]);
-            Assert.Equal([RoslynUtil.GetDiagnosticCannotReadRulset(filePath)], builder.Diagnostics);
+            AssertEx.SequenceEqual([RoslynUtil.GetDiagnosticCannotReadRulset(filePath)], builder.Diagnostics);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void RulesetMissingInclude()
     {
         WithCompilerCall((builder, compilerCall, _) =>
@@ -116,11 +116,11 @@ public sealed class CompilerLogBuilderTests : TestBase
 
             // Add a ruleset that doesn't exist
             builder.AddFromDisk(compilerCall, [$"/ruleset:{filePath}"]);
-            Assert.Equal([RoslynUtil.GetDiagnosticMissingFile(Path.Combine(RootDirectory, "nested.ruleset"))], builder.Diagnostics);
+            AssertEx.SequenceEqual([RoslynUtil.GetDiagnosticMissingFile(Path.Combine(RootDirectory, "nested.ruleset"))], builder.Diagnostics);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void PortablePdbMissing()
     {
         RunDotNet("new console -o .");
@@ -133,18 +133,18 @@ public sealed class CompilerLogBuilderTests : TestBase
         using var complogStream = new MemoryStream();
         using var binlogStream = new FileStream(Path.Combine(RootDirectory, "msbuild.binlog"), FileMode.Open, FileAccess.Read, FileShare.Read);
         var diagnostics = CompilerLogUtil.ConvertBinaryLog(binlogStream, complogStream);
-        Assert.Contains(diagnostics, x => x.Contains("Can't find portable pdb"));
+        Assert.IsTrue(diagnostics.Any(x => x.Contains("Can't find portable pdb")));
     }
 
-    [Fact]
+    [TestMethod]
     public void CloseTwice()
     {
         var builder = new CompilerLogBuilder(new MemoryStream(), []);
         builder.Close();
-        Assert.Throws<InvalidOperationException>(() => builder.Close());
+        Assert.ThrowsExactly<InvalidOperationException>(() => builder.Close());
     }
 
-    [Fact]
+    [TestMethod]
     public void CompilerFilePathMissingCommitHash()
     {
         WithCompilerCall((builder, compilerCall, arguments) =>
@@ -153,7 +153,7 @@ public sealed class CompilerLogBuilderTests : TestBase
                 compilerCall.ProjectFilePath,
                 compilerFilePath: typeof(CompilerLogBuilderTests).Assembly.Location);
             builder.AddFromDisk(compilerCall, arguments);
-            Assert.Equal([RoslynUtil.GetDiagnosticMissingCommitHash(compilerCall.CompilerFilePath!)], builder.Diagnostics);
+            AssertEx.SequenceEqual([RoslynUtil.GetDiagnosticMissingCommitHash(compilerCall.CompilerFilePath!)], builder.Diagnostics);
         });
     }
 
@@ -189,7 +189,7 @@ public sealed class CompilerLogBuilderTests : TestBase
         return workspace.AddProject(projectInfo);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AddFromWorkspace_RoundTrip()
     {
         using var workspace = LoadConsoleWorkspace();
@@ -199,27 +199,33 @@ public sealed class CompilerLogBuilderTests : TestBase
         var result = await CompilerLogUtil.TryCreateFromWorkspaceAsync(workspace, complogStream, x => x.Name == project.Name, CancellationToken);
         complogStream.Position = 0;
 
-        Assert.True(result.Succeeded);
-        Assert.Single(result.CompilerCalls);
+        Assert.IsTrue(result.Succeeded);
+        Assert.ContainsSingle(result.CompilerCalls);
 
         using var reader = CompilerLogReader.Create(complogStream, State, leaveOpen: false);
         var compilerCalls = reader.ReadAllCompilerCalls();
-        Assert.Single(compilerCalls);
+        Assert.ContainsSingle(compilerCalls);
 
         var compilationData = reader.ReadCompilationData(compilerCalls[0]);
-        Assert.True(compilationData.IsCSharp);
-        Assert.NotNull(compilationData.Compilation);
-        Assert.NotEmpty(compilationData.Compilation.SyntaxTrees);
-        Assert.NotEmpty(compilationData.Compilation.References);
-        Assert.All(compilerCalls, x => Assert.True(x.IsWorkspace));
-        Assert.All(result.CompilerCalls, x => Assert.True(x.IsWorkspace));
+        Assert.IsTrue(compilationData.IsCSharp);
+        Assert.IsNotNull(compilationData.Compilation);
+        Assert.IsNotEmpty(compilationData.Compilation.SyntaxTrees);
+        Assert.IsNotEmpty(compilationData.Compilation.References);
+        foreach (var x in compilerCalls)
+        {
+            Assert.IsTrue(x.IsWorkspace);
+        }
+        foreach (var x in result.CompilerCalls)
+        {
+            Assert.IsTrue(x.IsWorkspace);
+        }
     }
 
     /// <summary>
     /// The workspace origin flag must be scoped to workspace-created compilations:
     /// build-derived compiler calls report false.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void ConvertBinaryLog_IsNotWorkspaceLog()
     {
         using var complogStream = new MemoryStream();
@@ -230,13 +236,19 @@ public sealed class CompilerLogBuilderTests : TestBase
 
         complogStream.Position = 0;
         using var reader = CompilerLogReader.Create(complogStream, State, leaveOpen: false);
-        Assert.All(reader.ReadAllCompilerCalls(), x => Assert.False(x.IsWorkspace));
+        foreach (var x in reader.ReadAllCompilerCalls())
+        {
+            Assert.IsFalse(x.IsWorkspace);
+        }
 
         using var binlogReader = BinaryLogReader.Create(Fixture.SolutionBinaryLogPath);
-        Assert.All(binlogReader.ReadAllCompilerCalls(), x => Assert.False(x.IsWorkspace));
+        foreach (var x in binlogReader.ReadAllCompilerCalls())
+        {
+            Assert.IsFalse(x.IsWorkspace);
+        }
     }
 
-    [Fact]
+    [TestMethod]
     public void AddFromWorkspace_SourceTextPreserved()
     {
         using var workspace = LoadConsoleWorkspace();
@@ -257,17 +269,17 @@ public sealed class CompilerLogBuilderTests : TestBase
             .Where(x => x.SourceTextKind == SourceTextKind.SourceCode)
             .ToList();
 
-        Assert.Equal(originalSources.Count, sourceTextData.Count);
+        Assert.AreEqual(originalSources.Count, sourceTextData.Count);
 
         var roundTripSources = sourceTextData
             .Select(x => reader.ReadSourceText(x).ToString())
             .OrderBy(x => x)
             .ToList();
 
-        Assert.Equal(originalSources, roundTripSources);
+        AssertEx.SequenceEqual(originalSources, roundTripSources);
     }
 
-    [Fact]
+    [TestMethod]
     public void AddFromWorkspace_WithProjectReference()
     {
         using var workspace = new AdhocWorkspace();
@@ -278,18 +290,18 @@ public sealed class CompilerLogBuilderTests : TestBase
         var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, x => x.Name == "Consumer", CancellationToken);
         complogStream.Position = 0;
 
-        Assert.True(result.Succeeded);
-        Assert.Single(result.CompilerCalls);
+        Assert.IsTrue(result.Succeeded);
+        Assert.ContainsSingle(result.CompilerCalls);
 
         using var reader = CompilerLogReader.Create(complogStream, State, leaveOpen: false);
         var compilerCall = reader.ReadAllCompilerCalls().Single();
         var referenceData = reader.ReadAllReferenceData(compilerCall);
-        Assert.Contains(referenceData, x => x.AssemblyIdentityData.AssemblyName == "RefLib");
+        Assert.IsTrue(referenceData.Any(x => x.AssemblyIdentityData.AssemblyName == "RefLib"));
 
         // The embedded reference must actually resolve: the consumer must re-compile without
         // errors using only assemblies stored in the log.
         var compilationData = reader.ReadCompilationData(compilerCall);
-        Assert.Empty(compilationData.GetDiagnostics(CancellationToken).Where(x => x.Severity == DiagnosticSeverity.Error));
+        Assert.IsEmpty(compilationData.GetDiagnostics(CancellationToken).Where(x => x.Severity == DiagnosticSeverity.Error));
     }
 
     /// <summary>
@@ -297,7 +309,7 @@ public sealed class CompilerLogBuilderTests : TestBase
     /// project per TargetFramework). The emitted-reference cache is keyed by ProjectId so the
     /// flavors must not be conflated.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void AddFromWorkspace_ProjectReferencesSharingAssemblyName()
     {
         using var workspace = new AdhocWorkspace();
@@ -309,14 +321,14 @@ public sealed class CompilerLogBuilderTests : TestBase
         var complogStream = new MemoryStream();
         var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, x => x.Name.StartsWith("Consumer", StringComparison.Ordinal), CancellationToken);
         complogStream.Position = 0;
-        Assert.True(result.Succeeded);
+        Assert.IsTrue(result.Succeeded);
 
         using var reader = CompilerLogReader.Create(complogStream, State, leaveOpen: false);
         var mvids = reader.ReadAllCompilerCalls()
             .Select(x => reader.ReadAllReferenceData(x).Single(r => r.AssemblyIdentityData.AssemblyName == "RefLib").Mvid)
             .ToList();
-        Assert.Equal(2, mvids.Count);
-        Assert.NotEqual(mvids[0], mvids[1]);
+        Assert.AreEqual(2, mvids.Count);
+        Assert.AreNotEqual(mvids[0], mvids[1]);
     }
 
     /// <summary>
@@ -324,7 +336,7 @@ public sealed class CompilerLogBuilderTests : TestBase
     /// referencing project must be reported as failed rather than recorded with the
     /// reference silently dropped.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void AddFromWorkspace_ProjectReferenceEmitFailure()
     {
         using var workspace = new AdhocWorkspace();
@@ -345,22 +357,23 @@ public sealed class CompilerLogBuilderTests : TestBase
         var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, cancellationToken: CancellationToken);
         complogStream.Position = 0;
 
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, x => x.Contains("Cannot emit compilation reference Dep in Consumer"));
+        Assert.IsFalse(result.Succeeded);
+        Assert.IsTrue(result.Diagnostics.Any(x => x.Contains("Cannot emit compilation reference Dep in Consumer")));
 
         // The dependency project itself serialized fine; only the consumer is excluded.
-        var compilerCall = Assert.Single(result.CompilerCalls);
-        Assert.Equal("Dep.csproj", Path.GetFileName(compilerCall.ProjectFilePath));
+        Assert.ContainsSingle(result.CompilerCalls);
+        var compilerCall = result.CompilerCalls.Single();
+        Assert.AreEqual("Dep.csproj", Path.GetFileName(compilerCall.ProjectFilePath));
 
         using var reader = CompilerLogReader.Create(complogStream, State, leaveOpen: false);
-        Assert.Single(reader.ReadAllCompilerCalls());
+        Assert.ContainsSingle(reader.ReadAllCompilerCalls());
     }
 
     /// <summary>
     /// The synthesized command line must reflect the compilation options that survive the
     /// workspace API. This exercises the option-rich paths that the fixture projects don't hit.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public async Task SynthesizeCommandLine_Options()
     {
         using var workspace = new AdhocWorkspace();
@@ -404,26 +417,26 @@ public sealed class CompilerLogBuilderTests : TestBase
         var compilation = (await project.GetCompilationAsync(CancellationToken))!;
         var args = WorkspaceCommandLineSynthesizer.Synthesize(project, compilation);
 
-        Assert.Contains("/target:exe", args);
-        Assert.Contains("/main:Program", args);
-        Assert.Contains("/platform:x64", args);
-        Assert.Contains("/checked+", args);
-        Assert.Contains("/unsafe+", args);
-        Assert.Contains("/warnaserror+", args);
-        Assert.Contains("/keycontainer:MyContainer", args);
-        Assert.Contains("/delaysign+", args);
-        Assert.Contains("/nullable:warnings", args);
-        Assert.Contains("/langversion:preview", args);
-        Assert.Contains("/define:FIRST;SECOND", args);
-        Assert.Contains("/nowarn:CS0169", args);
-        Assert.Contains("/warnaserror+:CS0219", args);
-        Assert.Contains("/warnaserror-:CS0414", args);
-        Assert.Contains(args, x => x.StartsWith("/reference:MyAlias=", StringComparison.Ordinal));
-        Assert.Contains(args, x => x.StartsWith("/link:", StringComparison.Ordinal));
-        Assert.Contains(args, x => x.StartsWith("/out:", StringComparison.Ordinal));
+        Assert.IsTrue(args.Contains("/target:exe"));
+        Assert.IsTrue(args.Contains("/main:Program"));
+        Assert.IsTrue(args.Contains("/platform:x64"));
+        Assert.IsTrue(args.Contains("/checked+"));
+        Assert.IsTrue(args.Contains("/unsafe+"));
+        Assert.IsTrue(args.Contains("/warnaserror+"));
+        Assert.IsTrue(args.Contains("/keycontainer:MyContainer"));
+        Assert.IsTrue(args.Contains("/delaysign+"));
+        Assert.IsTrue(args.Contains("/nullable:warnings"));
+        Assert.IsTrue(args.Contains("/langversion:preview"));
+        Assert.IsTrue(args.Contains("/define:FIRST;SECOND"));
+        Assert.IsTrue(args.Contains("/nowarn:CS0169"));
+        Assert.IsTrue(args.Contains("/warnaserror+:CS0219"));
+        Assert.IsTrue(args.Contains("/warnaserror-:CS0414"));
+        Assert.IsTrue(args.Any(x => x.StartsWith("/reference:MyAlias=", StringComparison.Ordinal)));
+        Assert.IsTrue(args.Any(x => x.StartsWith("/link:", StringComparison.Ordinal)));
+        Assert.IsTrue(args.Any(x => x.StartsWith("/out:", StringComparison.Ordinal)));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SynthesizeCommandLine_SuppressAndPublicSign()
     {
         using var workspace = new AdhocWorkspace();
@@ -444,12 +457,12 @@ public sealed class CompilerLogBuilderTests : TestBase
         var compilation = (await project.GetCompilationAsync(CancellationToken))!;
         var args = WorkspaceCommandLineSynthesizer.Synthesize(project, compilation);
 
-        Assert.Contains("/nowarn", args);
-        Assert.Contains("/publicsign+", args);
-        Assert.Contains("/langversion:latest", args);
+        Assert.IsTrue(args.Contains("/nowarn"));
+        Assert.IsTrue(args.Contains("/publicsign+"));
+        Assert.IsTrue(args.Contains("/langversion:latest"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SynthesizeCommandLine_WinExeAndModule()
     {
         using var workspace = new AdhocWorkspace();
@@ -468,10 +481,10 @@ public sealed class CompilerLogBuilderTests : TestBase
             metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location), imageReference]));
 
         var winExeArgs = WorkspaceCommandLineSynthesizer.Synthesize(winExe, (await winExe.GetCompilationAsync(CancellationToken))!);
-        Assert.Contains("/target:winexe", winExeArgs);
-        Assert.Contains("/nullable:annotations", winExeArgs);
-        Assert.Contains("/langversion:latestmajor", winExeArgs);
-        Assert.Single(winExeArgs, x => x.StartsWith("/reference:", StringComparison.Ordinal));
+        Assert.IsTrue(winExeArgs.Contains("/target:winexe"));
+        Assert.IsTrue(winExeArgs.Contains("/nullable:annotations"));
+        Assert.IsTrue(winExeArgs.Contains("/langversion:latestmajor"));
+        Assert.ContainsSingle(winExeArgs.Where(x => x.StartsWith("/reference:", StringComparison.Ordinal)));
 
         var moduleId = ProjectId.CreateNewId("ModuleProject");
         var moduleProject = workspace.AddProject(ProjectInfo.Create(
@@ -484,12 +497,12 @@ public sealed class CompilerLogBuilderTests : TestBase
             metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]));
 
         var moduleArgs = WorkspaceCommandLineSynthesizer.Synthesize(moduleProject, (await moduleProject.GetCompilationAsync(CancellationToken))!);
-        Assert.Contains("/target:module", moduleArgs);
+        Assert.IsTrue(moduleArgs.Contains("/target:module"));
     }
 
-    [Theory]
-    [InlineData(OutputKind.WindowsRuntimeMetadata, "winmdobj")]
-    [InlineData(OutputKind.WindowsRuntimeApplication, "appcontainerexe")]
+    [TestMethod]
+    [DataRow(OutputKind.WindowsRuntimeMetadata, "winmdobj")]
+    [DataRow(OutputKind.WindowsRuntimeApplication, "appcontainerexe")]
     public async Task SynthesizeCommandLine_WindowsRuntimeTargets(OutputKind outputKind, string expectedTarget)
     {
         using var workspace = new AdhocWorkspace();
@@ -505,15 +518,15 @@ public sealed class CompilerLogBuilderTests : TestBase
             metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]));
 
         var args = WorkspaceCommandLineSynthesizer.Synthesize(project, (await project.GetCompilationAsync(CancellationToken))!);
-        Assert.Contains($"/target:{expectedTarget}", args);
-        Assert.Contains("/langversion:10.0", args);
+        Assert.IsTrue(args.Contains($"/target:{expectedTarget}"));
+        Assert.IsTrue(args.Contains("/langversion:10.0"));
     }
 
     /// <summary>
     /// The Visual Basic synthesizer path with non-default options: nothing else exercises the
     /// "On"/"text" sides of the option flags or a VB root namespace.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public async Task SynthesizeCommandLine_VisualBasicOptions()
     {
         using var workspace = new AdhocWorkspace();
@@ -536,12 +549,12 @@ public sealed class CompilerLogBuilderTests : TestBase
             metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]));
 
         var args = WorkspaceCommandLineSynthesizer.Synthesize(project, (await project.GetCompilationAsync(CancellationToken))!);
-        Assert.Contains("/rootnamespace:My.Root", args);
-        Assert.Contains("/optionstrict+", args);
-        Assert.Contains("/optionexplicit-", args);
-        Assert.Contains("/optioninfer-", args);
-        Assert.Contains("/optioncompare:text", args);
-        Assert.Contains(args, x => x.StartsWith("/define:DEBUG=", StringComparison.Ordinal));
+        Assert.IsTrue(args.Contains("/rootnamespace:My.Root"));
+        Assert.IsTrue(args.Contains("/optionstrict+"));
+        Assert.IsTrue(args.Contains("/optionexplicit-"));
+        Assert.IsTrue(args.Contains("/optioninfer-"));
+        Assert.IsTrue(args.Contains("/optioncompare:text"));
+        Assert.IsTrue(args.Any(x => x.StartsWith("/define:DEBUG=", StringComparison.Ordinal)));
     }
 
     /// <summary>
@@ -549,7 +562,7 @@ public sealed class CompilerLogBuilderTests : TestBase
     /// <see cref="ModuleMetadata"/> (the compiler casts to it) and captured as a netmodule,
     /// not an assembly (its image has no assembly manifest).
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void AddFromWorkspace_ExplicitNetModuleReference()
     {
         var moduleCompilation = CSharpCompilation.Create(
@@ -558,7 +571,7 @@ public sealed class CompilerLogBuilderTests : TestBase
             [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
             new CSharpCompilationOptions(OutputKind.NetModule));
         var moduleStream = new MemoryStream();
-        Assert.True(moduleCompilation.Emit(moduleStream, cancellationToken: CancellationToken).Success);
+        Assert.IsTrue(moduleCompilation.Emit(moduleStream, cancellationToken: CancellationToken).Success);
         var moduleImage = moduleStream.ToArray();
 
         Guid moduleMvid;
@@ -606,16 +619,16 @@ public sealed class CompilerLogBuilderTests : TestBase
         var complogStream = new MemoryStream();
         var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, cancellationToken: CancellationToken);
         complogStream.Position = 0;
-        Assert.True(result.Succeeded, $"Diagnostics: {string.Join("; ", result.Diagnostics)}");
+        Assert.IsTrue(result.Succeeded, $"Diagnostics: {string.Join("; ", result.Diagnostics)}");
 
         using var reader = CompilerLogReader.Create(complogStream, State, leaveOpen: false);
         var compilerCalls = reader.ReadAllCompilerCalls();
-        Assert.Equal(2, compilerCalls.Count);
+        Assert.AreEqual(2, compilerCalls.Count);
         foreach (var compilerCall in compilerCalls)
         {
-            Assert.Contains(reader.ReadAllReferenceData(compilerCall), x => x.Kind == MetadataImageKind.Module);
+            Assert.IsTrue(reader.ReadAllReferenceData(compilerCall).Any(x => x.Kind == MetadataImageKind.Module));
             var compilationData = reader.ReadCompilationData(compilerCall);
-            Assert.Empty(compilationData.GetDiagnostics(CancellationToken).Where(x => x.Severity == DiagnosticSeverity.Error));
+            Assert.IsEmpty(compilationData.GetDiagnostics(CancellationToken).Where(x => x.Severity == DiagnosticSeverity.Error));
         }
     }
 
@@ -623,7 +636,7 @@ public sealed class CompilerLogBuilderTests : TestBase
     /// The reader decodes stored content assuming UTF-8 unless the bytes carry a BOM, so a
     /// BOM-less non-UTF-8 source text has to be re-encoded to survive the round trip.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void AddFromWorkspace_NonUtf8SourceTextRoundTrips()
     {
         const string source = "public class Latin1Café { }";
@@ -645,19 +658,19 @@ public sealed class CompilerLogBuilderTests : TestBase
         var complogStream = new MemoryStream();
         var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, cancellationToken: CancellationToken);
         complogStream.Position = 0;
-        Assert.True(result.Succeeded);
+        Assert.IsTrue(result.Succeeded);
 
         using var reader = CompilerLogReader.Create(complogStream, State, leaveOpen: false);
         var compilerCall = reader.ReadAllCompilerCalls().Single();
         var sourceTextData = reader.ReadAllSourceTextData(compilerCall).Single(x => x.SourceTextKind == SourceTextKind.SourceCode);
-        Assert.Equal(source, reader.ReadSourceText(sourceTextData).ToString());
+        Assert.AreEqual(source, reader.ReadSourceText(sourceTextData).ToString());
     }
 
     /// <summary>
     /// Two projects referencing the same in-memory dependency must reuse the emitted assembly
     /// through the ProjectId-keyed cache rather than emitting it twice.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void AddFromWorkspace_SharedProjectReferenceUsesCache()
     {
         using var workspace = new AdhocWorkspace();
@@ -668,21 +681,21 @@ public sealed class CompilerLogBuilderTests : TestBase
         var complogStream = new MemoryStream();
         var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, x => x.Name.StartsWith("Consumer", StringComparison.Ordinal), CancellationToken);
         complogStream.Position = 0;
-        Assert.True(result.Succeeded);
+        Assert.IsTrue(result.Succeeded);
 
         using var reader = CompilerLogReader.Create(complogStream, State, leaveOpen: false);
         var mvids = reader.ReadAllCompilerCalls()
             .Select(x => reader.ReadAllReferenceData(x).Single(r => r.AssemblyIdentityData.AssemblyName == "SharedLib").Mvid)
             .ToList();
-        Assert.Equal(2, mvids.Count);
-        Assert.Equal(mvids[0], mvids[1]);
+        Assert.AreEqual(2, mvids.Count);
+        Assert.AreEqual(mvids[0], mvids[1]);
     }
 
     /// <summary>
     /// When the project name has no "(tfm)" suffix the TargetFramework falls back to the parent
     /// directory of the output path, which for default-layout SDK projects is the TFM.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void AddFromWorkspace_TargetFrameworkFromOutputPath()
     {
         using var workspace = new AdhocWorkspace();
@@ -710,9 +723,9 @@ public sealed class CompilerLogBuilderTests : TestBase
 
         var complogStream = new MemoryStream();
         var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, cancellationToken: CancellationToken);
-        Assert.True(result.Succeeded);
-        Assert.Equal("net9.0", result.CompilerCalls.Single(x => x.ProjectFileName.StartsWith("TfmLib", StringComparison.Ordinal)).TargetFramework);
-        Assert.Equal("net8.0", result.CompilerCalls.Single(x => x.ProjectFileName.StartsWith("ParenLib", StringComparison.Ordinal)).TargetFramework);
+        Assert.IsTrue(result.Succeeded);
+        Assert.AreEqual("net9.0", result.CompilerCalls.Single(x => x.ProjectFileName.StartsWith("TfmLib", StringComparison.Ordinal)).TargetFramework);
+        Assert.AreEqual("net8.0", result.CompilerCalls.Single(x => x.ProjectFileName.StartsWith("ParenLib", StringComparison.Ordinal)).TargetFramework);
     }
 
     private sealed class ThrowingTextLoader(Exception exception) : TextLoader
@@ -769,7 +782,7 @@ public sealed class CompilerLogBuilderTests : TestBase
     /// A project that throws while serializing is recorded as a diagnostic and fails the
     /// result rather than propagating.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void TryCreateFromWorkspace_ProjectThrows()
     {
         using var workspace = CreateWorkspaceWithMissingReferenceFile();
@@ -777,21 +790,21 @@ public sealed class CompilerLogBuilderTests : TestBase
         var complogStream = new MemoryStream();
         var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, cancellationToken: CancellationToken);
 
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, x => x.Contains("Error adding Broken"));
+        Assert.IsFalse(result.Succeeded);
+        Assert.IsTrue(result.Diagnostics.Any(x => x.Contains("Error adding Broken")));
     }
 
-    [Fact]
+    [TestMethod]
     public void TryCreateFromWorkspace_CancellationDuringSerialization()
     {
         using var workspace = CreateWorkspaceWithThrowingDocument(new OperationCanceledException());
 
         var complogStream = new MemoryStream();
-        Assert.ThrowsAny<OperationCanceledException>(() =>
+        Assert.Throws<OperationCanceledException>(() =>
             CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, cancellationToken: CancellationToken));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CreateFromWorkspaceAsync_FilePath()
     {
         using var workspace = LoadConsoleWorkspace();
@@ -800,10 +813,10 @@ public sealed class CompilerLogBuilderTests : TestBase
         _ = await CompilerLogUtil.CreateFromWorkspaceAsync(workspace, complogFilePath, cancellationToken: CancellationToken);
 
         using var reader = CompilerLogReader.Create(complogFilePath, state: State);
-        Assert.Single(reader.ReadAllCompilerCalls());
+        Assert.ContainsSingle(reader.ReadAllCompilerCalls());
     }
 
-    [Fact]
+    [TestMethod]
     public void CreateFromWorkspace_SyncFilePath()
     {
         using var workspace = LoadConsoleWorkspace();
@@ -811,24 +824,24 @@ public sealed class CompilerLogBuilderTests : TestBase
 
         _ = CompilerLogUtil.CreateFromWorkspace(workspace, complogFilePath, cancellationToken: CancellationToken);
 
-        Assert.True(File.Exists(complogFilePath));
+        Assert.IsTrue(File.Exists(complogFilePath));
     }
 
     /// <summary>
     /// The throwing variant surfaces per-project failures as a <see cref="CompilerLogException"/>.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void CreateFromWorkspace_ThrowsOnFailure()
     {
         using var workspace = CreateWorkspaceWithMissingReferenceFile();
 
         var complogStream = new MemoryStream();
-        var ex = Assert.Throws<CompilerLogException>(() =>
+        var ex = Assert.ThrowsExactly<CompilerLogException>(() =>
             CompilerLogUtil.CreateFromWorkspace(workspace, complogStream, cancellationToken: CancellationToken));
-        Assert.Contains("Error adding Broken", ex.Message);
+        StringAssert.Contains(ex.Message, "Error adding Broken");
     }
 
-    [Fact]
+    [TestMethod]
     public void CreateFromWorkspace_FilePath()
     {
         using var workspace = LoadConsoleWorkspace();
@@ -836,11 +849,11 @@ public sealed class CompilerLogBuilderTests : TestBase
 
         var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogFilePath, cancellationToken: CancellationToken);
 
-        Assert.True(result.Succeeded);
-        Assert.True(File.Exists(complogFilePath));
+        Assert.IsTrue(result.Succeeded);
+        Assert.IsTrue(File.Exists(complogFilePath));
 
         using var reader = CompilerLogReader.Create(complogFilePath, state: State);
-        Assert.Single(reader.ReadAllCompilerCalls());
+        Assert.ContainsSingle(reader.ReadAllCompilerCalls());
     }
 
     /// <summary>
@@ -849,7 +862,7 @@ public sealed class CompilerLogBuilderTests : TestBase
     /// <see cref="AppDomain"/>, so this runs in a child domain to keep those loads out of the test
     /// process where they would trip the assembly load check in every concurrently running test.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void AddFromWorkspace_WithAnalyzerFileReferences()
     {
         RunInContext((BinaryLogPath: Fixture.SolutionBinaryLogPath, ProjectName: Fixture.ConsoleProjectName), static (testOutputHelper, state, cancellationToken) =>
@@ -863,17 +876,17 @@ public sealed class CompilerLogBuilderTests : TestBase
             var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, cancellationToken: cancellationToken);
             complogStream.Position = 0;
 
-            Assert.True(result.Succeeded, $"Diagnostics: {string.Join("; ", result.Diagnostics)}");
-            Assert.Empty(result.Diagnostics);
+            Assert.IsTrue(result.Succeeded, $"Diagnostics: {string.Join("; ", result.Diagnostics)}");
+            Assert.IsEmpty(result.Diagnostics);
 
             using var reader = CompilerLogReader.Create(complogStream, leaveOpen: false);
             var compilerCall = reader.ReadAllCompilerCalls().Single();
             var analyzerData = reader.ReadAllAnalyzerData(compilerCall);
-            Assert.Equal(project.AnalyzerReferences.Count, analyzerData.Count);
+            Assert.AreEqual(project.AnalyzerReferences.Count, analyzerData.Count);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AddFromWorkspace_GeneratedTextRoundTrip()
     {
         using var workspace = LoadConsoleWorkspace();
@@ -884,14 +897,14 @@ public sealed class CompilerLogBuilderTests : TestBase
         var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, cancellationToken: CancellationToken);
         complogStream.Position = 0;
 
-        Assert.True(result.Succeeded);
+        Assert.IsTrue(result.Succeeded);
 
         using var reader = CompilerLogReader.Create(complogStream, State, leaveOpen: false);
         var compilerCall = reader.ReadAllCompilerCalls().Single();
-        Assert.Equal(generated.Count, reader.ReadAllGeneratedSourceTexts(compilerCall).Count);
+        Assert.AreEqual(generated.Count, reader.ReadAllGeneratedSourceTexts(compilerCall).Count);
     }
 
-    [Fact]
+    [TestMethod]
     public void TryCreateFromWorkspace_PropagatesCancellation()
     {
         using var workspace = LoadConsoleWorkspace();
@@ -899,11 +912,11 @@ public sealed class CompilerLogBuilderTests : TestBase
         cts.Cancel();
 
         var complogStream = new MemoryStream();
-        Assert.Throws<OperationCanceledException>(() =>
+        Assert.ThrowsExactly<OperationCanceledException>(() =>
             CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, cancellationToken: cts.Token));
     }
 
-    [Fact]
+    [TestMethod]
     public void TryCreateFromWorkspace_SynthesizesCommandLine()
     {
         // The Roslyn workspace API does not surface emit-time inputs (resources, manifests,
@@ -914,22 +927,22 @@ public sealed class CompilerLogBuilderTests : TestBase
         var complogStream = new MemoryStream();
         var result = CompilerLogUtil.TryCreateFromWorkspace(workspace, complogStream, cancellationToken: CancellationToken);
         complogStream.Position = 0;
-        Assert.True(result.Succeeded);
+        Assert.IsTrue(result.Succeeded);
 
         using var reader = CompilerLogReader.Create(complogStream, State, leaveOpen: false);
         var compilerCall = reader.ReadAllCompilerCalls().Single();
         var arguments = reader.ReadArguments(compilerCall);
-        Assert.NotEmpty(arguments);
-        Assert.Contains("/noconfig", arguments);
-        Assert.Contains(arguments, x => x.EndsWith(".cs", StringComparison.Ordinal));
-        Assert.Contains(arguments, x => x.StartsWith("/reference:", StringComparison.Ordinal));
+        Assert.IsNotEmpty(arguments);
+        Assert.IsTrue(arguments.Contains("/noconfig"));
+        Assert.IsTrue(arguments.Any(x => x.EndsWith(".cs", StringComparison.Ordinal)));
+        Assert.IsTrue(arguments.Any(x => x.StartsWith("/reference:", StringComparison.Ordinal)));
     }
 
     /// <summary>
     /// The same binary log should convert to the same bytes every time, so that storage which
     /// deduplicates by content sees one blob rather than one per conversion.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void ConvertBinaryLogIsByteIdentical()
     {
         var hashes = Enumerable
@@ -937,13 +950,13 @@ public sealed class CompilerLogBuilderTests : TestBase
             .Select(_ => GetHash(CreateComplog()))
             .Distinct()
             .ToList();
-        Assert.Single(hashes);
+        Assert.ContainsSingle(hashes);
 
         byte[] CreateComplog()
         {
             using var complogStream = new MemoryStream();
             using var binlogStream = new FileStream(Fixture.SolutionBinaryLogPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            Assert.Empty(CompilerLogUtil.ConvertBinaryLog(binlogStream, complogStream));
+            Assert.IsEmpty(CompilerLogUtil.ConvertBinaryLog(binlogStream, complogStream));
             return complogStream.ToArray();
         }
 
@@ -961,18 +974,21 @@ public sealed class CompilerLogBuilderTests : TestBase
     /// separately because a zip timestamp only has two second resolution, so three conversions in a
     /// row can land on the same value by luck.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void ZipEntryTimestampsAreFixed()
     {
         using var complogStream = new MemoryStream();
         using (var binlogStream = new FileStream(Fixture.SolutionBinaryLogPath, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            Assert.Empty(CompilerLogUtil.ConvertBinaryLog(binlogStream, complogStream));
+            Assert.IsEmpty(CompilerLogUtil.ConvertBinaryLog(binlogStream, complogStream));
         }
 
         complogStream.Position = 0;
         using var zip = new ZipArchive(complogStream, ZipArchiveMode.Read, leaveOpen: true);
-        Assert.NotEmpty(zip.Entries);
-        Assert.All(zip.Entries, e => Assert.Equal(new DateTime(1980, 1, 1), e.LastWriteTime.DateTime));
+        Assert.IsNotEmpty(zip.Entries);
+        foreach (var entry in zip.Entries)
+        {
+            Assert.AreEqual(new DateTime(1980, 1, 1), entry.LastWriteTime.DateTime);
+        }
     }
 }

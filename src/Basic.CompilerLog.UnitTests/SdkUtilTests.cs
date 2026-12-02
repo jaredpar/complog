@@ -1,19 +1,19 @@
 using Basic.CompilerLog.Util;
-using Xunit;
-using Xunit.Sdk;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static Basic.CompilerLog.Util.RoslynUtil;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class SdkUtilTests
 {
-    [Fact]
+    [TestMethod]
     public void GetDotnetDirectoryBadPath()
     {
-        Assert.Throws<Exception>(() => SdkUtil.GetDotnetDirectory(@"C:\"));
+        Assert.ThrowsExactly<Exception>(() => SdkUtil.GetDotnetDirectory(@"C:\"));
     }
 
-    [Fact]
+    [TestMethod]
     public void SdkVersions()
     {
         using var temp = new TempDir();
@@ -21,7 +21,7 @@ public sealed class SdkUtilTests
         var b = MakeSdk("10.0.100-rc.2.25502.107");
         var c = temp.NewDirectory("sdk/invalid-version");
         var sdks = SdkUtil.GetSdkDirectories(temp.DirectoryPath);
-        Assert.Equal(
+        AssertEx.SequenceEqual(
             [
                 (a, new SdkVersion(9, 0, 100)),
                 (b, new SdkVersion(10, 0, 100, "rc.2.25502.107")),
@@ -29,7 +29,7 @@ public sealed class SdkUtilTests
             sdks.OrderBy(t => t.SdkVersion));
 
         var latestSdk = SdkUtil.GetLatestSdkDirectory(temp.DirectoryPath);
-        Assert.Equal((b, new SdkVersion(10, 0, 100, "rc.2.25502.107")), latestSdk);
+        Assert.AreEqual((b, new SdkVersion(10, 0, 100, "rc.2.25502.107")), latestSdk);
 
         string MakeSdk(string version)
         {
@@ -42,7 +42,7 @@ public sealed class SdkUtilTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void GetSdkDirectories_ExcludesEmptyBincoreDirectory()
     {
         using var temp = new TempDir();
@@ -59,11 +59,11 @@ public sealed class SdkUtilTests
         var sdks = SdkUtil.GetSdkDirectories(temp.DirectoryPath);
         
         // Should only include the valid SDK
-        Assert.Single(sdks);
-        Assert.Equal(new SdkVersion(9, 0, 100), sdks[0].SdkVersion);
+        Assert.ContainsSingle(sdks);
+        Assert.AreEqual(new SdkVersion(9, 0, 100), sdks[0].SdkVersion);
     }
 
-    [Fact]
+    [TestMethod]
     public void GetSdkDirectories_ExcludesBincoreWithoutCompiler()
     {
         using var temp = new TempDir();
@@ -74,10 +74,10 @@ public sealed class SdkUtilTests
         var sdks = SdkUtil.GetSdkDirectories(temp.DirectoryPath);
         
         // Should exclude this invalid SDK
-        Assert.Empty(sdks);
+        Assert.IsEmpty(sdks);
     }
 
-    [Fact]
+    [TestMethod]
     public void GetSdkDirectories_IncludesValidBincoreWithCscDll()
     {
         using var temp = new TempDir();
@@ -92,11 +92,11 @@ public sealed class SdkUtilTests
         var sdks = SdkUtil.GetSdkDirectories(temp.DirectoryPath);
         
         // Should include this valid SDK
-        Assert.Single(sdks);
-        Assert.Equal(new SdkVersion(9, 0, 100), sdks[0].SdkVersion);
+        Assert.ContainsSingle(sdks);
+        Assert.AreEqual(new SdkVersion(9, 0, 100), sdks[0].SdkVersion);
     }
 
-    [Fact]
+    [TestMethod]
     public void GetSdkDirectories_IncludesValidBincoreWithCscExe()
     {
         using var temp = new TempDir();
@@ -109,7 +109,7 @@ public sealed class SdkUtilTests
         var sdks = SdkUtil.GetSdkDirectories(temp.DirectoryPath);
         
         // Should include this valid SDK
-        Assert.Single(sdks);
-        Assert.Equal(new SdkVersion(9, 0, 100), sdks[0].SdkVersion);
+        Assert.ContainsSingle(sdks);
+        Assert.AreEqual(new SdkVersion(9, 0, 100), sdks[0].SdkVersion);
     }
 }

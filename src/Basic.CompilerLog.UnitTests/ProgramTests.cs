@@ -3,13 +3,14 @@
 using System.Reflection;
 using Basic.CompilerLog.App;
 using Basic.CompilerLog.Util;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public class ProgramTests
 {
-    [Fact]
+    [TestMethod]
     public void TestConsistentVersions()
     {
         AssertConsistentVersions(typeof(ProgramHolder).Assembly);
@@ -22,19 +23,22 @@ public class ProgramTests
                 .Where(a => a.Name!.StartsWith("Microsoft.CodeAnalysis", StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
-            Assert.NotEmpty(references);
+            Assert.IsNotEmpty(references);
 
             var version = references[0].Version;
-            Assert.All(references, r => Assert.Equal(version, r.Version));
+            foreach (var r in references)
+            {
+                Assert.AreEqual(version, r.Version);
+            }
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void TestApplicationHasHigherVersion()
     {
         var appVersion = GetRoslynVersion(typeof(ProgramHolder).Assembly);
         var libVersion = GetRoslynVersion(typeof(CompilerLogApp).Assembly);
-        Assert.True(appVersion > libVersion);
+        Assert.IsTrue(appVersion > libVersion);
 
         Version GetRoslynVersion(Assembly assembly) => assembly
             .GetReferencedAssemblies()

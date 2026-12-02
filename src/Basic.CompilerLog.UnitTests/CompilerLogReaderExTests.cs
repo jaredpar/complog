@@ -15,7 +15,7 @@ using System.Runtime.Loader;
 #endif
 using System.Text;
 using System.Threading.Tasks;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
@@ -24,14 +24,14 @@ namespace Basic.CompilerLog.UnitTests;
 /// instead. This allows for a lot of modding of the compiler log that lets us test corner
 /// cases.
 /// </summary>
+[TestClass]
 public sealed class CompilerLogReaderExTests : TestBase
 {
-    public SolutionFixture Fixture { get; }
+    public SolutionFixture Fixture => AssemblyFixtures.SolutionFixture;
 
-    public CompilerLogReaderExTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, SolutionFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(CompilerLogReaderTests))
+    public CompilerLogReaderExTests()
+        : base(nameof(CompilerLogReaderTests))
     {
-        Fixture = fixture;
     }
 
     /// <summary>
@@ -48,7 +48,7 @@ public sealed class CompilerLogReaderExTests : TestBase
     private CompilerLogReader ConvertConsoleArgs(Func<string[], string[]> func, BasicAnalyzerKind? basicAnalyzerKind = null) =>
         ConvertConsole((c, a) => (c, func(a)), basicAnalyzerKind);
 
-    [Fact]
+    [TestMethod]
     public void AnalyzerConfigNone()
     {
         var reader = ConvertConsoleArgs(args =>
@@ -57,17 +57,17 @@ public sealed class CompilerLogReaderExTests : TestBase
                 .ToArray());
         var data = reader.ReadAllCompilationData().Single();
         var optionsProvider = (BasicAnalyzerConfigOptionsProvider)data.AnalyzerOptions.AnalyzerConfigOptionsProvider;
-        Assert.True(optionsProvider.IsEmpty);
+        Assert.IsTrue(optionsProvider.IsEmpty);
 
         var syntaxProvider = (BasicSyntaxTreeOptionsProvider?)data.Compilation.Options.SyntaxTreeOptionsProvider;
-        Assert.NotNull(syntaxProvider);
-        Assert.False(syntaxProvider.IsEmpty);
+        Assert.IsNotNull(syntaxProvider);
+        Assert.IsFalse(syntaxProvider.IsEmpty);
     }
 
-    [Theory]
-    [InlineData("true", GeneratedKind.MarkedGenerated)]
-    [InlineData("false", GeneratedKind.NotGenerated)]
-    [InlineData("0", GeneratedKind.Unknown)]
+    [TestMethod]
+    [DataRow("true", GeneratedKind.MarkedGenerated)]
+    [DataRow("false", GeneratedKind.NotGenerated)]
+    [DataRow("0", GeneratedKind.Unknown)]
     public void AnalyzerConfigGeneratedCode(string value, GeneratedKind expectedKind)
     {
         var text = $"""
@@ -85,25 +85,25 @@ public sealed class CompilerLogReaderExTests : TestBase
 
         var data = reader.ReadAllCompilationData().Single();
         var syntaxProvider = (BasicSyntaxTreeOptionsProvider?)data.Compilation.Options.SyntaxTreeOptionsProvider;
-        Assert.NotNull(syntaxProvider);
+        Assert.IsNotNull(syntaxProvider);
 
         var syntaxTree = data.Compilation.SyntaxTrees.First();
-        Assert.Equal(expectedKind, syntaxProvider.IsGenerated(syntaxTree, CancellationToken.None));
+        Assert.AreEqual(expectedKind, syntaxProvider.IsGenerated(syntaxTree, CancellationToken.None));
     }
 
-    [Theory]
-    [MemberData(nameof(GetMissingFileArguments))]
+    [TestMethod]
+    [DynamicData(nameof(GetMissingFileArguments), typeof(TestBase))]
     public async Task MissingFiles(string? option, string fileName, bool hasDiagnostics)
     {
         var diagnostics = new List<string>();
         var filePath = Path.Combine(RootDirectory, fileName);
         var prefix = option is null ? "" : $"/{option}:";
         using var reader = ConvertConsole((c, a) => (c, [..a, $"{prefix}{filePath}"]), BasicAnalyzerKind.None, diagnostics);
-        Assert.Equal([RoslynUtil.GetDiagnosticMissingFile(filePath)], diagnostics);
+        AssertEx.SequenceEqual([RoslynUtil.GetDiagnosticMissingFile(filePath)], diagnostics);
         var compilationData = reader.ReadAllCompilationData().Single();
         if (hasDiagnostics)
         {
-            Assert.Equal([RoslynUtil.CannotReadFileDiagnosticDescriptor], compilationData.CreationDiagnostics.Select(x => x.Descriptor));
+            AssertEx.SequenceEqual([RoslynUtil.CannotReadFileDiagnosticDescriptor], compilationData.CreationDiagnostics.Select(x => x.Descriptor));
 
             _ = compilationData.GetCompilationAfterGenerators(out var diagnostics2, CancellationToken);
             Assert.Contains(RoslynUtil.CannotReadFileDiagnosticDescriptor, diagnostics2.Select(x => x.Descriptor));
@@ -113,7 +113,7 @@ public sealed class CompilerLogReaderExTests : TestBase
         }
         else
         {
-            Assert.Empty(compilationData.CreationDiagnostics);
+            Assert.IsEmpty(compilationData.CreationDiagnostics);
         }
     }
 }

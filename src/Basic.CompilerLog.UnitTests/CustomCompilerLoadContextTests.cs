@@ -4,28 +4,29 @@ using System.Reflection;
 using System.Runtime.Loader;
 using Basic.CompilerLog.App;
 using Microsoft.CodeAnalysis;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class CustomCompilerLoadContextTests : TestBase
 {
-    public CustomCompilerLoadContextTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor)
-        : base(testOutputHelper, testContextAccessor, nameof(CustomCompilerLoadContextTests))
+    public CustomCompilerLoadContextTests()
+        : base(nameof(CustomCompilerLoadContextTests))
     {
     }
 
-    [Fact]
+    [TestMethod]
     public void LoadOlderCompiler()
     {
         var context = new CustomCompilerLoadContext(
             Path.GetDirectoryName(typeof(Compilation).Assembly.Location)!,
             Root.NewDirectory());
 
-        Assert.Throws<FileLoadException>(() => context.LoadFromAssemblyName(new("Microsoft.CodeAnalysis, Version=25.0.0.0")));
+        Assert.ThrowsExactly<FileLoadException>(() => context.LoadFromAssemblyName(new("Microsoft.CodeAnalysis, Version=25.0.0.0")));
     }
 
-    [Fact]
+    [TestMethod]
     public void LoadCompilerNoVersion()
     {
         var context = new CustomCompilerLoadContext(
@@ -33,8 +34,8 @@ public sealed class CustomCompilerLoadContextTests : TestBase
             Root.NewDirectory());
 
         var assembly = context.LoadFromAssemblyName(new("Microsoft.CodeAnalysis"));
-        Assert.NotNull(assembly);
-        Assert.Same(context, AssemblyLoadContext.GetLoadContext(assembly));
+        Assert.IsNotNull(assembly);
+        Assert.AreSame(context, AssemblyLoadContext.GetLoadContext(assembly));
     }
 }
 

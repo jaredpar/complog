@@ -1,12 +1,19 @@
 
 using System.Text;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
 public abstract class FixtureBase
 {
     private int _processCount;
+
+    protected ITestOutputHelper TestOutputHelper { get; }
+
+    protected FixtureBase(ITestOutputHelper testOutputHelper)
+    {
+        TestOutputHelper = testOutputHelper;
+    }
 
     protected void RunDotnetCommand(string args, string workingDirectory)
     {
@@ -19,7 +26,7 @@ public abstract class FixtureBase
         diagnosticBuilder.AppendLine($"Standard Output: {result.StandardOut}");
         diagnosticBuilder.AppendLine($"Standard Error: {result.StandardError}");
         diagnosticBuilder.AppendLine($"Finished: {(DateTime.UtcNow - start).TotalSeconds:F2}s");
-        TestContext.Current.SendDiagnosticMessage(diagnosticBuilder.ToString());
+        TestOutputHelper.WriteLine(diagnosticBuilder.ToString());
         if (!result.Succeeded)
         {
             Assert.Fail($"Command failed: {diagnosticBuilder.ToString()}");

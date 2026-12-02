@@ -14,7 +14,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
@@ -136,10 +136,10 @@ public sealed class CompilerLogFixture : FixtureBase, IDisposable
     internal Lazy<LogData> ConsoleSigned => ConsoleComplex;
 
     /// <summary>
-    /// Constructor for the primary fixture. To get actual diagnostic messages into the output
-    /// Add the following to xunit.runner.json to enable "diagnosticMessages": true
+    /// Constructor for the primary fixture.
     /// </summary>
-    public CompilerLogFixture()
+    public CompilerLogFixture(ITestOutputHelper testOutputHelper)
+        : base(testOutputHelper)
     {
         StorageDirectory = Path.Combine(TestUtil.TestTempRoot, "compilerlogfixture");
         ComplogDirectory = Path.Combine(StorageDirectory, "logs");
@@ -704,13 +704,13 @@ public sealed class CompilerLogFixture : FixtureBase, IDisposable
                 try
                 {
                     var scratchPath = Path.Combine(ScratchDirectory, Path.GetFileNameWithoutExtension(name));
-                    Assert.False(Directory.Exists(scratchPath));
+                    Assert.IsFalse(Directory.Exists(scratchPath));
                     _ = Directory.CreateDirectory(scratchPath);
-                    TestContext.Current.SendDiagnosticMessage($"Starting {name} in {scratchPath}");
+                    testOutputHelper.WriteLine($"Starting {name} in {scratchPath}");
                     action(scratchPath);
                     var projectFilePath = Directory.EnumerateFiles(scratchPath, "*proj", SearchOption.TopDirectoryOnly).SingleOrDefault();
                     var binlogFilePath = Path.Combine(scratchPath, "msbuild.binlog");
-                    Assert.True(File.Exists(binlogFilePath));
+                    Assert.IsTrue(File.Exists(binlogFilePath));
                     var complogFilePath = Path.Combine(ComplogDirectory, name);
                     var compilerCalls = new List<CompilerCall>();
                     var diagnostics = CompilerLogUtil.ConvertBinaryLog(binlogFilePath, complogFilePath, cc =>
@@ -723,7 +723,7 @@ public sealed class CompilerLogFixture : FixtureBase, IDisposable
 
                     if (!expectDiagnosticMessages)
                     {
-                        Assert.Empty(diagnostics);
+                        Assert.IsEmpty(diagnostics);
                     }
 
                     ReadOnlyDirectoryScopes.Add(new(scratchPath, setReadOnly: true));
@@ -736,7 +736,7 @@ public sealed class CompilerLogFixture : FixtureBase, IDisposable
                 }
                 finally
                 {
-                    TestContext.Current.SendDiagnosticMessage($"Finished {name} {(DateTime.UtcNow - start).TotalSeconds:F2}s");
+                    testOutputHelper.WriteLine($"Finished {name} {(DateTime.UtcNow - start).TotalSeconds:F2}s");
                 }
             });
 

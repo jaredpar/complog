@@ -1,11 +1,12 @@
 using Basic.CompilerLog.Util;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class PathMappingUtilTests
 {
-    [Fact]
+    [TestMethod]
     public void CryptoKeyFile()
     {
         using var tempDir = new TempDir();
@@ -15,38 +16,38 @@ public sealed class PathMappingUtilTests
         var collisionPath = Path.Combine(tempDir.DirectoryPath, "other", "key.snk");
         var secondCollisionPath = Path.Combine(tempDir.DirectoryPath, "another", "key.snk");
 
-        Assert.False(pathMappingUtil.IsEmpty);
-        Assert.Null(pathMappingUtil.MapPath(null, RawContentKind.CryptoKeyFile));
-        Assert.Equal(path, pathMappingUtil.MapPath(path, RawContentKind.SourceText));
-        Assert.Equal(path, pathMappingUtil.MapPath(path, "out"));
+        Assert.IsFalse(pathMappingUtil.IsEmpty);
+        Assert.IsNull(pathMappingUtil.MapPath(null, RawContentKind.CryptoKeyFile));
+        Assert.AreEqual(path, pathMappingUtil.MapPath(path, RawContentKind.SourceText));
+        Assert.AreEqual(path, pathMappingUtil.MapPath(path, "out"));
 
         var identityPathMappingUtil = new IdentityPathMappingUtil();
-        Assert.Equal(path, identityPathMappingUtil.MapPath(path, RawContentKind.CryptoKeyFile));
-        Assert.Equal(path, identityPathMappingUtil.MapPath(path, "keyfile"));
+        Assert.AreEqual(path, identityPathMappingUtil.MapPath(path, RawContentKind.CryptoKeyFile));
+        Assert.AreEqual(path, identityPathMappingUtil.MapPath(path, "keyfile"));
 
         var mappedPath = pathMappingUtil.MapPath(path, RawContentKind.CryptoKeyFile);
 
-        Assert.Equal(Path.Combine(state.CryptoKeyFileDirectory, "key.snk"), mappedPath);
+        Assert.AreEqual(Path.Combine(state.CryptoKeyFileDirectory, "key.snk"), mappedPath);
         foreach (PathMapKind kind in Enum.GetValues(typeof(PathMapKind)))
         {
-            Assert.Equal(path, pathMappingUtil.MapPath(path, kind));
+            Assert.AreEqual(path, pathMappingUtil.MapPath(path, kind));
         }
 
-        Assert.Equal(mappedPath, pathMappingUtil.MapPath(path, "keyfile"));
+        Assert.AreEqual(mappedPath, pathMappingUtil.MapPath(path, "keyfile"));
 
         var collisionMappedPath = pathMappingUtil.MapPath(collisionPath, "keyfile");
-        Assert.Equal(Path.Combine(state.CryptoKeyFileDirectory, "key.1.snk"), collisionMappedPath);
-        Assert.Equal(
+        Assert.AreEqual(Path.Combine(state.CryptoKeyFileDirectory, "key.1.snk"), collisionMappedPath);
+        Assert.AreEqual(
             collisionPath,
             pathMappingUtil.MapPath(collisionPath, PathMapKind.ProjectFile));
-        Assert.Equal(
+        Assert.AreEqual(
             collisionMappedPath,
             pathMappingUtil.MapPath(collisionPath, RawContentKind.CryptoKeyFile));
 
         var secondCollisionMappedPath = pathMappingUtil.MapPath(
             secondCollisionPath,
             RawContentKind.CryptoKeyFile);
-        Assert.Equal(
+        Assert.AreEqual(
             Path.Combine(state.CryptoKeyFileDirectory, "key.2.snk"),
             secondCollisionMappedPath);
     }

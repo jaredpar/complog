@@ -20,26 +20,21 @@ runs:
   steps:
     - name: Test ${{ inputs.name }}
       run: |
+        New-Item -ItemType Directory -Force -Path "${{ inputs.test-coverage-dir }}" | Out-Null
         dotnet run --project src/Basic.CompilerLog.UnitTests/Basic.CompilerLog.UnitTests.csproj `
           --no-build --framework ${{ inputs.framework }} -- `
-          --hangdump --hangdump-type-if-supported full --hangdump-timeout 10m `
           --results-directory "${{ inputs.test-results-dir }}" `
-          --output Detailed `
-          --report-xunit-trx `
-          --report-xunit-trx-filename TestResults-${{ inputs.name }}.trx `
-          --coverlet --coverlet-output-format cobertura `
-          --coverlet-file-prefix coverage.${{ inputs.name }} `
-          --coverlet-include "[Basic.CompilerLog]*" `
-          --coverlet-include "[Basic.CompilerLog.App]*" `
-          --coverlet-include "[Basic.CompilerLog.Util]*"
+          --report-trx --report-trx-filename TestResults-${{ inputs.name }}.trx `
+          --coverage --coverage-output-format cobertura --coverage-output "${{ inputs.test-coverage-dir }}/coverage.${{ inputs.name }}.xml" `
+          --hangdump --hangdump-type full --hangdump-timeout 10m `
+          --crashdump
         $testExitCode = $LASTEXITCODE
-
-        $coverageFiles = @(Get-ChildItem -Path "${{ inputs.test-results-dir }}" -Filter 'coverage.${{ inputs.name }}.coverage.cobertura.*.xml')
-        if ($testExitCode -eq 0 -and $coverageFiles.Count -eq 0) {
+        if ($testExitCode -eq 0 -and -not (Test-Path "${{ inputs.test-coverage-dir }}/coverage.${{ inputs.name }}.xml")) {
           throw 'The test run did not produce a coverage report.'
         }
-
-        New-Item -ItemType Directory -Force -Path "${{ inputs.test-coverage-dir }}" | Out-Null
-        $coverageFiles[0] | Copy-Item -Destination "${{ inputs.test-coverage-dir }}/coverage.${{ inputs.name }}.xml"
         exit $testExitCode
       shell: pwsh
+      env:
+        DOTNET_DbgEnableMiniDump: 1
+        DOTNET_DbgMiniDumpType: 2
+        DOTNET_CreateDumpLogToFile: ${{ inputs.test-results-dir }}/test-%e-%p.dmp

@@ -1,21 +1,21 @@
 
 using Basic.CompilerLog.Util;
 using Basic.CompilerLog.Util.Impl;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class CodeAnalysisExtensionsTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public CodeAnalysisExtensionsTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(CompilationDataTests))
+    public CodeAnalysisExtensionsTests()
+        : base(nameof(CompilationDataTests))
     {
-        Fixture = fixture;
     }
 
-    [Fact]
+    [TestMethod]
     public void EmitToMemory()
     {
         var data = GetCompilationData(Fixture.ClassLib.Value.CompilerLogPath, basicAnalyzerKind: BasicAnalyzerKind.None);
@@ -23,10 +23,10 @@ public sealed class CodeAnalysisExtensionsTests : TestBase
         var result = compilation.EmitToMemory(EmitFlags.Default, cancellationToken: CancellationToken);
         AssertEx.Success(TestOutputHelper, result);
         AssertEx.HasData(result.AssemblyStream);
-        Assert.Equal(0, result.AssemblyStream.Position);
-        Assert.Null(result.PdbStream);
-        Assert.Null(result.XmlStream);
-        Assert.Null(result.MetadataStream);
+        Assert.AreEqual(0L, result.AssemblyStream.Position);
+        Assert.IsNull(result.PdbStream);
+        Assert.IsNull(result.XmlStream);
+        Assert.IsNull(result.MetadataStream);
 
         result = compilation.EmitToMemory(
             EmitFlags.IncludePdbStream | EmitFlags.IncludeXmlStream | EmitFlags.IncludeMetadataStream,
@@ -36,9 +36,9 @@ public sealed class CodeAnalysisExtensionsTests : TestBase
         AssertEx.HasData(result.PdbStream);
         AssertEx.HasData(result.XmlStream);
         AssertEx.HasData(result.MetadataStream);
-        Assert.Equal(0, result.AssemblyStream.Position);
-        Assert.Equal(0, result.PdbStream!.Position);
-        Assert.Equal(0, result.XmlStream!.Position);
-        Assert.Equal(0, result.MetadataStream!.Position);
+        Assert.AreEqual(0L, result.AssemblyStream.Position);
+        Assert.AreEqual(0L, result.PdbStream!.Position);
+        Assert.AreEqual(0L, result.XmlStream!.Position);
+        Assert.AreEqual(0L, result.MetadataStream!.Position);
     }
 }

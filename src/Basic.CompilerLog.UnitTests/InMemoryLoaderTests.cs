@@ -8,24 +8,24 @@ using Basic.CompilerLog.Util;
 using Basic.CompilerLog.Util.Impl;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+[TestClass]
 public sealed class InMemoryLoaderTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public InMemoryLoaderTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(CompilerLogReaderTests))
+    public InMemoryLoaderTests()
+        : base(nameof(CompilerLogReaderTests))
     {
-        Fixture = fixture;
     }
 
 #if NET
 
-    [Theory]
-    [InlineData("AbstractTypesShouldNotHaveConstructorsAnalyzer", LanguageNames.CSharp, 1)]
-    [InlineData("AbstractTypesShouldNotHaveConstructorsAnalyzer", null, 2)]
-    [InlineData("NotARealName", null, 0)]
+    [TestMethod]
+    [DataRow("AbstractTypesShouldNotHaveConstructorsAnalyzer", LanguageNames.CSharp, 1)]
+    [DataRow("AbstractTypesShouldNotHaveConstructorsAnalyzer", null, 2)]
+    [DataRow("NotARealName", null, 0)]
     public void AnalyzersForNetAnalyzers(string analyzerTypeName, string? language, int expectedCount)
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath, BasicAnalyzerKind.InMemory);
@@ -36,13 +36,13 @@ public sealed class InMemoryLoaderTests : TestBase
             ? analyzerReference.GetAnalyzersForAllLanguages()
             : analyzerReference.GetAnalyzers(language);
         var specific = analyzers.Where(x => x.GetType().Name == analyzerTypeName);
-        Assert.Equal(expectedCount, specific.Count());
+        Assert.AreEqual(expectedCount, specific.Count());
     }
 
-    [Theory]
-    [InlineData("ComClassGenerator", LanguageNames.CSharp, 1)]
-    [InlineData("ComClassGenerator", null, 1)]
-    [InlineData("NotARealName", null, 0)]
+    [TestMethod]
+    [DataRow("ComClassGenerator", LanguageNames.CSharp, 1)]
+    [DataRow("ComClassGenerator", null, 1)]
+    [DataRow("NotARealName", null, 0)]
     public void GeneratorsForCom(string analyzerTypeName, string? language, int expectedCount)
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath, BasicAnalyzerKind.InMemory);
@@ -53,19 +53,19 @@ public sealed class InMemoryLoaderTests : TestBase
             ? analyzerReference.GetGeneratorsForAllLanguages()
             : analyzerReference.GetGenerators(language);
         var specific = generators.Where(x => TestUtil.GetGeneratorType(x).Name == analyzerTypeName);
-        Assert.Equal(expectedCount, specific.Count());
+        Assert.AreEqual(expectedCount, specific.Count());
     }
 
-    [Fact]
+    [TestMethod]
     public void AnalyzersBadDefinition()
     {
         using var host = new BasicAnalyzerHostInMemory(LibraryUtil.GetAnalyzersWithBadMetadata());
-        Assert.Single(host.AnalyzerReferences);
+        Assert.ContainsSingle(host.AnalyzerReferences);
         var analyzerReference = host.AnalyzerReferences.Single();
         var analyzer = analyzerReference.GetAnalyzersForAllLanguages().Single();
-        Assert.Equal("GoodAnalyzer", analyzer.GetType().Name);
+        Assert.AreEqual("GoodAnalyzer", analyzer.GetType().Name);
         var generator = analyzerReference.GetGeneratorsForAllLanguages().Single();
-        Assert.Equal("GoodGenerator", TestUtil.GetGeneratorType(generator).Name);
+        Assert.AreEqual("GoodGenerator", TestUtil.GetGeneratorType(generator).Name);
     }
 
 #endif

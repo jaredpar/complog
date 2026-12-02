@@ -1,6 +1,6 @@
 
 using Basic.CompilerLog.Util;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
@@ -8,8 +8,8 @@ internal static class AssertEx
 {
     internal static void HasData(MemoryStream? stream)
     {
-        Assert.NotNull(stream);
-        Assert.True(stream.Length > 0);
+        Assert.IsNotNull(stream);
+        Assert.IsTrue(stream.Length > 0);
     }
 
     internal static void Success<T>(ITestOutputHelper testOutputHelper, T emitResult)
@@ -23,11 +23,11 @@ internal static class AssertEx
             }
         }
 
-        Assert.True(emitResult.Success);
+        Assert.IsTrue(emitResult.Success);
     }
 
     /// <summary>
-    /// Use this over Assert.Equal for collections as the error messages are more actionable
+    /// Use this over Assert.AreEqual for collections as the error messages are more actionable
     /// </summary>
     /// <param name="actual"></param>
     internal static void SequenceEqual<T>(IEnumerable<T> expected, IEnumerable<T> actual)
@@ -39,12 +39,12 @@ internal static class AssertEx
         {
             if (!e1.MoveNext())
             {
-                Assert.False(e2.MoveNext());
+                Assert.IsFalse(e2.MoveNext());
                 break;
             }
 
-            Assert.True(e2.MoveNext());
-            Assert.Equal(e1.Current, e2.Current);
+            Assert.IsTrue(e2.MoveNext());
+            Assert.AreEqual(e1.Current, e2.Current);
         }
     }
 }

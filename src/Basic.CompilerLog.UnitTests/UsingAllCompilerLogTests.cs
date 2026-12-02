@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.Classification;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Text;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 #if NET
 using Basic.CompilerLog.App;
@@ -17,17 +17,17 @@ using Basic.CompilerLog.App;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class UsingAllCompilerLogTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public UsingAllCompilerLogTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(UsingAllCompilerLogTests))
+    public UsingAllCompilerLogTests()
+        : base(nameof(UsingAllCompilerLogTests))
     {
-        Fixture = fixture;
     }
 
-    [Fact]
+    [TestMethod]
     public async Task GetAllLogData()
     {
         var count = 0;
@@ -35,7 +35,7 @@ public sealed class UsingAllCompilerLogTests : TestBase
         {
             count++;
         }
-        Assert.Equal(Fixture.AllLogs.Length, count);
+        Assert.AreEqual(Fixture.AllLogs.Length, count);
 
         count = 0;
         await foreach (var complogPath in Fixture.GetAllCompilerLogs(TestOutputHelper, BasicAnalyzerKind.None))
@@ -45,16 +45,16 @@ public sealed class UsingAllCompilerLogTests : TestBase
 
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
-            Assert.Equal(Fixture.AllLogs.Length - 1, count);
+            Assert.AreEqual(Fixture.AllLogs.Length - 1, count);
         }
         else
         {
-            Assert.Equal(Fixture.AllLogs.Length, count);
+            Assert.AreEqual(Fixture.AllLogs.Length, count);
         }
     }
 
-    [Theory]
-    [MemberData(nameof(GetAllLogDataNames))]
+    [TestMethod]
+    [DynamicData(nameof(GetAllLogDataNames), typeof(TestBase))]
     public async Task EmitToDisk(string logDataName)
     {
         var logData = await Fixture.GetLogDataByNameAsync(logDataName, TestOutputHelper);
@@ -71,24 +71,24 @@ public sealed class UsingAllCompilerLogTests : TestBase
             TestOutputHelper.WriteLine($"{Path.GetFileName(complogPath)}: {data.CompilerCall.ProjectFileName} ({data.CompilerCall.TargetFramework})");
             var emitResult = data.EmitToDisk(testDir.DirectoryPath, cancellationToken: CancellationToken);
             AssertEx.Success(TestOutputHelper, emitResult);
-            Assert.NotEmpty(emitResult.Directory);
-            Assert.NotEmpty(emitResult.AssemblyFileName);
-            Assert.NotEmpty(emitResult.AssemblyFilePath);
+            Assert.IsNotEmpty(emitResult.Directory);
+            Assert.IsNotEmpty(emitResult.AssemblyFileName);
+            Assert.IsNotEmpty(emitResult.AssemblyFilePath);
 
             var emitFlags = data.EmitFlags;
             if ((emitFlags & EmitFlags.IncludePdbStream) != 0 && data.EmitOptions.DebugInformationFormat != DebugInformationFormat.Embedded)
             {
-                Assert.NotNull(emitResult.PdbFilePath);
+                Assert.IsNotNull(emitResult.PdbFilePath);
             }
 
             if ((emitFlags & EmitFlags.IncludeXmlStream) != 0)
             {
-                Assert.NotNull(emitResult.XmlFilePath);
+                Assert.IsNotNull(emitResult.XmlFilePath);
             }
 
             if ((emitFlags & EmitFlags.IncludeMetadataStream) != 0)
             {
-                Assert.NotNull(emitResult.MetadataFilePath);
+                Assert.IsNotNull(emitResult.MetadataFilePath);
             }
         }
     }
@@ -96,8 +96,8 @@ public sealed class UsingAllCompilerLogTests : TestBase
     /// <summary>
     /// Make sure paths for generated files don't have illegal characters when using the none host
     /// </summary>
-    [Theory]
-    [MemberData(nameof(GetAllLogDataNames))]
+    [TestMethod]
+    [DynamicData(nameof(GetAllLogDataNames), typeof(TestBase))]
     public async Task GeneratedFilePathsNoneHost(string logDataName)
     {
         char[] illegalChars = ['<', '>'];
@@ -111,14 +111,14 @@ public sealed class UsingAllCompilerLogTests : TestBase
             {
                 foreach (var c in illegalChars)
                 {
-                    Assert.DoesNotContain(c, tree.FilePath);
+                    Assert.IsFalse(tree.FilePath.Contains(c));
                 }
             }
         }
     }
 
-    [Theory]
-    [MemberData(nameof(GetSimpleBasicAnalyzerKindsAndLogDataNames))]
+    [TestMethod]
+    [DynamicData(nameof(GetSimpleBasicAnalyzerKindsAndLogDataNames), typeof(TestBase))]
     public void EmitToMemory(BasicAnalyzerKind basicAnalyzerKind, string logDataName)
     {
         TestOutputHelper.WriteLine($"BasicAnalyzerKind: {basicAnalyzerKind}, LogDataName: {logDataName}");
@@ -136,8 +136,8 @@ public sealed class UsingAllCompilerLogTests : TestBase
     /// Use a <see cref="Util.LogReaderState"/> and dispose the reader before using the <see cref="CompilationData"/>.
     /// This helps prove that we don't maintain accidental references into the reader when doing Emit
     /// </summary>
-    [Theory]
-    [MemberData(nameof(GetAllLogDataNames))]
+    [TestMethod]
+    [DynamicData(nameof(GetAllLogDataNames), typeof(TestBase))]
     public async Task EmitToMemoryCompilerLogWithSeparateState(string logDataName)
     {
         var logData = await Fixture.GetLogDataByNameAsync(logDataName, TestOutputHelper);
@@ -169,8 +169,8 @@ public sealed class UsingAllCompilerLogTests : TestBase
         }
     }
 
-    [Theory]
-    [MemberData(nameof(GetAllLogDataNames))]
+    [TestMethod]
+    [DynamicData(nameof(GetAllLogDataNames), typeof(TestBase))]
     public async Task CommandLineArguments(string logDataName)
     {
         var logData = await Fixture.GetLogDataByNameAsync(logDataName, TestOutputHelper);
@@ -181,14 +181,14 @@ public sealed class UsingAllCompilerLogTests : TestBase
             if (fileName is "windows-console.complog" ||
                 fileName is "linux-console.complog")
             {
-                Assert.Null(compilerCall.CompilerFilePath);
+                Assert.IsNull(compilerCall.CompilerFilePath);
             }
             else
             {
-                Assert.NotNull(compilerCall.CompilerFilePath);
+                Assert.IsNotNull(compilerCall.CompilerFilePath);
             }
 
-            Assert.NotEmpty(reader.ReadArguments(compilerCall));
+            Assert.IsNotEmpty(reader.ReadArguments(compilerCall));
         }
     }
 
@@ -197,8 +197,8 @@ public sealed class UsingAllCompilerLogTests : TestBase
     /// normalization. This helps catch any place where there is an inconsistency in the
     /// low level code or an incomplete optimization
     /// </summary>
-    [Theory]
-    [MemberData(nameof(GetAllLogDataNames))]
+    [TestMethod]
+    [DynamicData(nameof(GetAllLogDataNames), typeof(TestBase))]
     public async Task ContentBytesAndStream(string logDataName)
     {
         var logData = await Fixture.GetLogDataByNameAsync(logDataName, TestOutputHelper);
@@ -222,7 +222,7 @@ public sealed class UsingAllCompilerLogTests : TestBase
                     var stream = reader.GetContentStream(rawContent.Kind, rawContent.ContentHash);
 
                     var streamBytes = stream.ReadAllBytes();
-                    Assert.True(bytes.SequenceEqual(streamBytes));
+                    Assert.IsTrue(bytes.SequenceEqual(streamBytes));
                 }
             }
         }
@@ -231,7 +231,7 @@ public sealed class UsingAllCompilerLogTests : TestBase
     /// <summary>
     /// The classification path exercises a lot of items like analyzer options.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public async Task ClassifyAll()
     {
         await foreach (var complogPath in Fixture.GetAllCompilerLogs(TestOutputHelper, BasicAnalyzerKind.None))
@@ -260,8 +260,8 @@ public sealed class UsingAllCompilerLogTests : TestBase
         }
     }
 
-    [Theory]
-    [MemberData(nameof(GetExportAndBuildData))]
+    [TestMethod]
+    [DynamicData(nameof(GetExportAndBuildData))]
     public async Task ExportRspAndBuild(ExportOptions exportOptions, string logDataName)
     {
         var list = new List<Task>();
@@ -274,8 +274,8 @@ public sealed class UsingAllCompilerLogTests : TestBase
         ExportUtilTests.TestExportRsp(TestOutputHelper, logData.CompilerLogPath, expectedCount: null, exportOptions, runBuild: true);
     }
 
-    [Theory]
-    [MemberData(nameof(GetAllLogDataNames))]
+    [TestMethod]
+    [DynamicData(nameof(GetAllLogDataNames), typeof(TestBase))]
     public async Task ExportSolutionAndBuild(string logDataName)
     {
         var logData = await Fixture.GetLogDataByNameAsync(logDataName, TestOutputHelper);
@@ -299,20 +299,20 @@ public sealed class UsingAllCompilerLogTests : TestBase
 
         // Verify solution file exists
         var solutionFile = Path.Combine(tempDir.DirectoryPath, "export.slnx");
-        Assert.True(File.Exists(solutionFile), $"Solution file should exist for {logDataName}");
+        Assert.IsTrue(File.Exists(solutionFile), $"Solution file should exist for {logDataName}");
 
         // Verify at least one project directory exists
         var projectDirs = Directory.GetDirectories(tempDir.DirectoryPath)
             .Where(d => !Path.GetFileName(d).Equals("references", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        Assert.NotEmpty(projectDirs);
+        Assert.IsNotEmpty(projectDirs);
 
         // Build the solution
         TestOutputHelper.WriteLine($"Building solution for {logDataName}");
         var result = ProcessUtil.Run("dotnet", $"build \"{solutionFile}\"");
         TestOutputHelper.WriteLine(result.StandardOut);
         TestOutputHelper.WriteLine(result.StandardError);
-        Assert.True(result.Succeeded, $"Build failed for {logDataName}: {result.StandardOut}");
+        Assert.IsTrue(result.Succeeded, $"Build failed for {logDataName}: {result.StandardOut}");
     }
 
     public static IEnumerable<object[]> GetLoadAllCoreData()
@@ -324,8 +324,8 @@ public sealed class UsingAllCompilerLogTests : TestBase
         }
     }
 
-    [Theory]
-    [MemberData(nameof(GetLoadAllCoreData))]
+    [TestMethod]
+    [DynamicData(nameof(GetLoadAllCoreData))]
     public async Task LoadAllCore(bool none, string logDataName)
     {
         var kind = none ? BasicAnalyzerKind.None : BasicAnalyzerHost.DefaultKind;
@@ -334,7 +334,7 @@ public sealed class UsingAllCompilerLogTests : TestBase
         using var reader = SolutionReader.Create(complogPath, kind);
         var workspace = new AdhocWorkspace();
         var solution = workspace.AddSolution(reader.ReadSolutionInfo());
-        Assert.NotEmpty(solution.Projects);
+        Assert.IsNotEmpty(solution.Projects);
     }
 
 #if NET
@@ -344,8 +344,8 @@ public sealed class UsingAllCompilerLogTests : TestBase
     /// on disk loader. The in memory loader has a lot of custom logic and need to
     /// verify it stays in sync with the disk versions
     /// </summary>
-    [Theory]
-    [MemberData(nameof(GetAllLogDataNames))]
+    [TestMethod]
+    [DynamicData(nameof(GetAllLogDataNames), typeof(TestBase))]
     public async Task VerifyAnalyzerConsistency(string logDataName)
     {
         var logData = await Fixture.GetLogDataByNameAsync(logDataName, TestOutputHelper);
@@ -353,7 +353,7 @@ public sealed class UsingAllCompilerLogTests : TestBase
         var diskDataList = diskReader.ReadAllCompilationData();
         using var memoryReader = CompilerLogReader.Create(logData.CompilerLogPath, BasicAnalyzerKind.InMemory);
         var memoryDataList = memoryReader.ReadAllCompilationData();
-        Assert.Equal(diskDataList.Count, memoryDataList.Count);
+        Assert.AreEqual(diskDataList.Count, memoryDataList.Count);
         for (int i = 0; i < diskDataList.Count; i++)
         {
             var diskData = diskDataList[i];
@@ -361,7 +361,7 @@ public sealed class UsingAllCompilerLogTests : TestBase
 
             var diskAnalyzers = diskData.AnalyzerReferences;
             var memoryAnalyzers = memoryData.AnalyzerReferences;
-            Assert.Equal(diskAnalyzers.Length, memoryAnalyzers.Length);
+            Assert.AreEqual(diskAnalyzers.Length, memoryAnalyzers.Length);
             for (int j = 0; j < diskAnalyzers.Length; j++)
             {
                 AssertCore(diskAnalyzers[j], memoryAnalyzers[j]);
@@ -460,8 +460,8 @@ public sealed class UsingAllCompilerLogTests : TestBase
     /// argument parsing. This will also catch cases where new values are added to the options
     /// that are not being set by our code base.
     /// </summary>
-    [Theory]
-    [MemberData(nameof(GetAllLogDataNames))]
+    [TestMethod]
+    [DynamicData(nameof(GetAllLogDataNames), typeof(TestBase))]
     public async Task VerifyConsistentOptions(string logDataName)
     {
         var logData = await Fixture.GetLogDataByNameAsync(logDataName, TestOutputHelper);
@@ -474,15 +474,15 @@ public sealed class UsingAllCompilerLogTests : TestBase
         using var binlogReader = BinaryLogReader.Create(logData.BinaryLogPath);
         var complogDataList = complogReader.ReadAllCompilationData();
         var binlogDataList = binlogReader.ReadAllCompilationData();
-        Assert.Equal(complogDataList.Count, binlogDataList.Count);
+        Assert.AreEqual(complogDataList.Count, binlogDataList.Count);
         for (int i = 0; i < complogDataList.Count; i++)
         {
-            Assert.Equal(complogDataList[i].EmitOptions, binlogDataList[i].EmitOptions);
-            Assert.Equal(complogDataList[i].ParseOptions, binlogDataList[i].ParseOptions);
+            Assert.AreEqual(complogDataList[i].EmitOptions, binlogDataList[i].EmitOptions);
+            Assert.AreEqual(complogDataList[i].ParseOptions, binlogDataList[i].ParseOptions);
 
             var complogOptions = Normalize(complogDataList[i].CompilationOptions);
             var binlogOptions = Normalize(binlogDataList[i].CompilationOptions);
-            Assert.Equal(complogOptions, binlogOptions);
+            Assert.AreEqual(complogOptions, binlogOptions);
 
             CompilationOptions Normalize(CompilationOptions options) => options
                 .WithCryptoKeyFile(null)
@@ -497,8 +497,8 @@ public sealed class UsingAllCompilerLogTests : TestBase
     /// read out of that log have no errors. This covers the workspace-to-complog path for all of
     /// the core scenarios and automatically picks up future ones.
     /// </summary>
-    [Theory]
-    [MemberData(nameof(GetAllLogDataNames))]
+    [TestMethod]
+    [DynamicData(nameof(GetAllLogDataNames), typeof(TestBase))]
     public async Task WorkspaceRoundTrip(string logDataName)
     {
         var logData = await Fixture.GetLogDataByNameAsync(logDataName, TestOutputHelper);
@@ -513,12 +513,12 @@ public sealed class UsingAllCompilerLogTests : TestBase
 
         var complogStream = new MemoryStream();
         var result = await CompilerLogUtil.TryCreateFromWorkspaceAsync(workspace, complogStream, cancellationToken: CancellationToken);
-        Assert.True(result.Succeeded, $"Diagnostics: {string.Join("; ", result.Diagnostics)}");
+        Assert.IsTrue(result.Succeeded, $"Diagnostics: {string.Join("; ", result.Diagnostics)}");
         complogStream.Position = 0;
 
         using var reader = CompilerLogReader.Create(complogStream, basicAnalyzerKind: BasicAnalyzerKind.None, leaveOpen: false);
         var dataList = reader.ReadAllCompilationData();
-        Assert.Equal(workspace.CurrentSolution.Projects.Count(), dataList.Count);
+        Assert.AreEqual(workspace.CurrentSolution.Projects.Count(), dataList.Count);
         foreach (var data in dataList)
         {
             TestOutputHelper.WriteLine($"\t{data.CompilerCall.ProjectFileName} ({data.CompilerCall.TargetFramework})");
@@ -529,11 +529,11 @@ public sealed class UsingAllCompilerLogTests : TestBase
             {
                 TestOutputHelper.WriteLine($"\t\t{error}");
             }
-            Assert.Empty(errors);
+            Assert.IsEmpty(errors);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReadMSBuildDataAllBinaryLogs()
     {
         await foreach (var logData in Fixture.GetAllLogData(TestOutputHelper))
@@ -545,19 +545,19 @@ public sealed class UsingAllCompilerLogTests : TestBase
 
             using var reader = BinaryLogReader.Create(binaryLogPath);
             var data = reader.ReadMSBuildData();
-            Assert.NotNull(data);
-            Assert.NotNull(data.ProcessPath);
-            Assert.NotNull(data.MSBuildPath);
-            Assert.NotNull(data.CommandLine);
-            Assert.NotNull(data.MSBuildVersion);
+            Assert.IsNotNull(data);
+            Assert.IsNotNull(data.ProcessPath);
+            Assert.IsNotNull(data.MSBuildPath);
+            Assert.IsNotNull(data.CommandLine);
+            Assert.IsNotNull(data.MSBuildVersion);
 
             using var compilerLogReader = CompilerLogReader.Create(logData.CompilerLogPath);
             var roundTripData = compilerLogReader.ReadMSBuildData();
-            Assert.NotNull(roundTripData);
-            Assert.Equal(data.ProcessPath, roundTripData.ProcessPath);
-            Assert.Equal(data.MSBuildPath, roundTripData.MSBuildPath);
-            Assert.Equal(data.CommandLine, roundTripData.CommandLine);
-            Assert.Equal(data.MSBuildVersion, roundTripData.MSBuildVersion);
+            Assert.IsNotNull(roundTripData);
+            Assert.AreEqual(data.ProcessPath, roundTripData.ProcessPath);
+            Assert.AreEqual(data.MSBuildPath, roundTripData.MSBuildPath);
+            Assert.AreEqual(data.CommandLine, roundTripData.CommandLine);
+            Assert.AreEqual(data.MSBuildVersion, roundTripData.MSBuildVersion);
         }
     }
 }

@@ -2,13 +2,14 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Basic.CompilerLog.Util;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class PathUtilTests
 {
-    [Fact]
+    [TestMethod]
     public void RemovePathStart()
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -24,7 +25,7 @@ public sealed class PathUtilTests
 
         static void Core(string filePath, string start, string expected)
         {
-            Assert.Equal(expected, PathUtil.RemovePathStart(filePath, start));
+            Assert.AreEqual(expected, PathUtil.RemovePathStart(filePath, start));
         }
     }
 }

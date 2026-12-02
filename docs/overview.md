@@ -102,17 +102,17 @@ In cases where the API is ambiguous as to whether it returns raw or normalized c
 
 ## Test Suite Design
 
-Tests live in `src/Basic.CompilerLog.UnitTests/` and use xUnit SDK v3 (`xunit.v3`).
+Tests live in `src/Basic.CompilerLog.UnitTests/` and use **MSTest** (v4) running on the
+**Microsoft.Testing.Platform (MTP)** via the `MSTest.Sdk`.
 
 ### Conventions
 
 - Do **not** use "Arrange", "Act", "Assert" section comments.
 - Follow the naming style of nearby existing tests.
-- Tests reference `Basic.Reference.Assemblies.Net90` for compilation scenarios.
+- Tests reference `Basic.Reference.Assemblies.Net100` for compilation scenarios.
 - Test resources are embedded in the test assembly (see the `Resources/` directory).
-- Tests run **in parallel** across test classes (`parallelizeTestCollections: true` in
-  `xunit.runner.json`, capped by `maxParallelThreads`). The shared fixtures are exposed as read-only
-  data and each test writes only to its own `TempDir`, so test classes are safe to run concurrently.
+- Tests run **serially** — `Properties.cs` sets `[assembly: DoNotParallelize]`. Each test writes
+  only to its own `TempDir`, and the shared fixtures are exposed as read-only data.
 
 ### OS-conditional facts
 
@@ -122,9 +122,11 @@ Some behavior is platform-specific. The suite provides conditional test attribut
 - `[WindowsFact]` / `[WindowsTheory]` — run only on Windows.
 - `[UnixFact]` / `[UnixTheory]` — run only on non-Windows (Unix/macOS) platforms.
 
-Use these instead of runtime OS checks inside a test body so skipped tests are reported correctly.
+These derive from MSTest's `TestMethodAttribute` and report the test as `Ignored` (skipped) when the
+current OS does not match, rather than executing it. Use these instead of runtime OS checks inside a
+test body so skipped tests are reported correctly.
 
-### Fixtures and collections
+### Fixtures
 
 Generating compiler logs is expensive, so logs are built once per test run and shared via fixtures:
 
@@ -132,21 +134,26 @@ Generating compiler logs is expensive, so logs are built once per test run and s
   generators, etc.) and exposes them as `Lazy<LogData>` values. Tests should reuse these existing
   projects for validation rather than building new ones.
 - `SolutionFixture` provides a sample solution for workspace/solution-reader scenarios.
-- `FixtureBase` provides shared helpers such as `RunDotnetCommand`, which logs diagnostics to the
-  xUnit message sink.
+- `FixtureBase` provides shared helpers such as `RunDotnetCommand`, which logs diagnostics through
+  the test output helper.
 
-Fixtures are shared across the whole assembly using xUnit v3 **assembly fixtures**
-(`[assembly: AssemblyFixture(typeof(...))]` in `AssemblyFixtures.cs`), for example
-`CompilerLogFixture` and `SolutionFixture`. This builds each expensive fixture exactly once while
-still allowing the individual test classes to run in parallel collections. A test class consumes a
-fixture simply by taking it as a constructor parameter — no `[Collection(...)]` attribute is needed.
+MSTest has no fixture dependency injection, so these assembly-wide fixtures are owned by the
+`AssemblyFixtures` class: they are constructed in an `[AssemblyInitialize]` method, disposed in
+`[AssemblyCleanup]`, and exposed through static accessors (`AssemblyFixtures.CompilerLogFixture` and
+`AssemblyFixtures.SolutionFixture`). This builds each expensive fixture exactly once. A test class
+consumes a fixture by reading the static accessor, typically via a small property such as
+`public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;`. Per-class fixtures (for
+example the nested fixture in `CompilerLogAppTests`) use `[ClassInitialize]`/`[ClassCleanup]` with a
+static field.
+
+Per-test state comes from the base `TestBase` class: MSTest injects a `TestContext` property, and
+`TestBase` exposes a `TestOutputHelper` (backed by `TestContext`) plus a `CancellationToken`.
 
 ### Test artifacts directory
 
 Tests write generated artifacts to a test-artifacts directory. Locally this defaults to a
 `test-artifacts` folder next to the test assembly. In GitHub Actions the `TEST_ARTIFACTS_PATH`
-environment variable must be set; in clean environments, running the full solution test target can
-fail without it, so prefer running the test project directly.
+environment variable selects the artifacts directory.
 
 ## See Also
 

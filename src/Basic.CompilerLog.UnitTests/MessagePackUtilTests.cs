@@ -3,12 +3,15 @@ using Basic.CompilerLog.Util.Serialize;
 using MessagePack;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class MessagePackUtilTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     /// <summary>
     /// Ids deliberately out of order, and with a pair that differs only by case so that an ordinal
     /// sort is distinguishable from a culture aware one.
@@ -30,24 +33,26 @@ public sealed class MessagePackUtilTests
     /// the wire in a different order in every process that writes a log, so the order is checked
     /// directly here: repeating a conversion within one process cannot see it.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void SpecificDiagnosticOptionsAreOrdinalSorted()
     {
         var (pack, _) = MessagePackUtil.CreateCSharpCompilationOptionsPack(CreateOptions());
-        Assert.Equal(
+        AssertEx.SequenceEqual(
             DiagnosticIds.OrderBy(x => x, StringComparer.Ordinal),
             pack.SpecificDiagnosticOptions!.Keys);
     }
 
-    [Fact]
+    [TestMethod]
     public void SpecificDiagnosticOptionsRoundTrip()
     {
         var options = CreateOptions();
         var (pack, csharpPack) = MessagePackUtil.CreateCSharpCompilationOptionsPack(options);
-        var cancellationToken = TestContext.Current.CancellationToken;
+        var cancellationToken = TestContext.CancellationTokenSource?.Token ?? default;
         var bytes = MessagePackSerializer.Serialize(pack, CommonUtil.SerializerOptions, cancellationToken);
         var readPack = MessagePackSerializer.Deserialize<CompilationOptionsPack>(bytes, CommonUtil.SerializerOptions, cancellationToken);
         var readOptions = MessagePackUtil.CreateCSharpCompilationOptions(readPack, csharpPack);
-        Assert.Equal(options.SpecificDiagnosticOptions, readOptions.SpecificDiagnosticOptions);
+        AssertEx.SequenceEqual(
+            options.SpecificDiagnosticOptions.OrderBy(x => x.Key, StringComparer.Ordinal),
+            readOptions.SpecificDiagnosticOptions.OrderBy(x => x.Key, StringComparer.Ordinal));
     }
 }

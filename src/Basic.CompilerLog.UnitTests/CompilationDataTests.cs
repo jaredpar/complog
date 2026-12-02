@@ -4,18 +4,18 @@ using Basic.CompilerLog.Util.Impl;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.Testing.Platform.Extensions.Messages;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class CompilationDataTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public CompilationDataTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(CompilationDataTests))
+    public CompilationDataTests()
+        : base(nameof(CompilationDataTests))
     {
-        Fixture = fixture;
     }
 
     /// <summary>
@@ -23,7 +23,7 @@ public sealed class CompilationDataTests : TestBase
     /// resource from the compilation. Replay needs to do the same or the emitted assembly
     /// has an empty resource table where the original had version information.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void EmitToMemoryHasDefaultVersionResource()
     {
         RunInContext(Fixture.ClassLib.Value.CompilerLogPath, static (testOutputHelper, filePath, cancellationToken) =>
@@ -31,14 +31,14 @@ public sealed class CompilationDataTests : TestBase
             using var reader = CompilerLogReader.Create(filePath);
             var data = reader.ReadCompilationData(0);
             var emitResult = data.EmitToMemory(cancellationToken: cancellationToken);
-            Assert.True(emitResult.Success);
-            Assert.Equal(0, emitResult.AssemblyStream.Position);
+            Assert.IsTrue(emitResult.Success);
+            Assert.AreEqual(0L, emitResult.AssemblyStream.Position);
             using var peReader = new System.Reflection.PortableExecutable.PEReader(emitResult.AssemblyStream, System.Reflection.PortableExecutable.PEStreamOptions.LeaveOpen);
-            Assert.True(peReader.PEHeaders.PEHeader!.ResourceTableDirectory.Size > 0);
+            Assert.IsTrue(peReader.PEHeaders.PEHeader!.ResourceTableDirectory.Size > 0);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void EmitToMemoryCombinations()
     {
         RunInContext(Fixture.ClassLib.Value.CompilerLogPath, static (testOutputHelper, filePath, cancellationToken) =>
@@ -47,39 +47,39 @@ public sealed class CompilationDataTests : TestBase
             var data = reader.ReadCompilationData(0);
 
             var emitResult = data.EmitToMemory(cancellationToken: cancellationToken);
-            Assert.True(emitResult.Success);
+            Assert.IsTrue(emitResult.Success);
             AssertEx.HasData(emitResult.AssemblyStream);
             AssertEx.HasData(emitResult.PdbStream);
-            Assert.Null(emitResult.XmlStream);
+            Assert.IsNull(emitResult.XmlStream);
             AssertEx.HasData(emitResult.MetadataStream);
 
             emitResult = data.EmitToMemory(EmitFlags.IncludePdbStream, cancellationToken: cancellationToken);
-            Assert.True(emitResult.Success);
+            Assert.IsTrue(emitResult.Success);
             AssertEx.HasData(emitResult.AssemblyStream);
             AssertEx.HasData(emitResult.PdbStream);
-            Assert.Null(emitResult.XmlStream);
-            Assert.Null(emitResult.MetadataStream);
+            Assert.IsNull(emitResult.XmlStream);
+            Assert.IsNull(emitResult.MetadataStream);
 
             emitResult = data.EmitToMemory(EmitFlags.IncludePdbStream | EmitFlags.IncludeXmlStream, cancellationToken: cancellationToken);
-            Assert.True(emitResult.Success);
+            Assert.IsTrue(emitResult.Success);
             AssertEx.HasData(emitResult.AssemblyStream);
             AssertEx.HasData(emitResult.PdbStream);
             AssertEx.HasData(emitResult.XmlStream);
-            Assert.Null(emitResult.MetadataStream);
+            Assert.IsNull(emitResult.MetadataStream);
 
             emitResult = data.EmitToMemory(EmitFlags.IncludePdbStream | EmitFlags.IncludeXmlStream | EmitFlags.IncludeMetadataStream, cancellationToken: cancellationToken);
-            Assert.True(emitResult.Success);
+            Assert.IsTrue(emitResult.Success);
             AssertEx.HasData(emitResult.AssemblyStream);
             AssertEx.HasData(emitResult.PdbStream);
             AssertEx.HasData(emitResult.XmlStream);
             AssertEx.HasData(emitResult.MetadataStream);
 
             emitResult = data.EmitToMemory(EmitFlags.MetadataOnly, cancellationToken: cancellationToken);
-            Assert.True(emitResult.Success);
+            Assert.IsTrue(emitResult.Success);
             AssertEx.HasData(emitResult.AssemblyStream);
-            Assert.Null(emitResult.PdbStream);
-            Assert.Null(emitResult.XmlStream);
-            Assert.Null(emitResult.MetadataStream);
+            Assert.IsNull(emitResult.PdbStream);
+            Assert.IsNull(emitResult.XmlStream);
+            Assert.IsNull(emitResult.MetadataStream);
         });
     }
 
@@ -87,7 +87,7 @@ public sealed class CompilationDataTests : TestBase
     /// Covers <see href="https://github.com/dotnet/roslyn/issues/78721"/> while the fix in
     /// <see href="https://github.com/dotnet/roslyn/pull/85028"/> is not yet available in our Roslyn package.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void EmitToMemoryMetadataOnlyWithPdbPath()
     {
         RunInContext(Fixture.ClassLib.Value.CompilerLogPath, static (testOutputHelper, filePath, cancellationToken) =>
@@ -99,13 +99,13 @@ public sealed class CompilationDataTests : TestBase
                 .WithDebugInformationFormat(DebugInformationFormat.Embedded)
                 .WithPdbFilePath("test.pdb");
 
-            var exception = Assert.Throws<ArgumentException>(
+            var exception = Assert.ThrowsExactly<ArgumentException>(
                 () => data.EmitToMemory(EmitFlags.MetadataOnly, emitOptions, cancellationToken));
-            Assert.Equal("metadataPEStream", exception.ParamName);
+            Assert.AreEqual("metadataPEStream", exception.ParamName);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void EmitToMemoryRefOnly()
     {
         RunInContext(Fixture.ClassLibRefOnly.Value.CompilerLogPath, static (testOutputHelper, filePath, cancellationToken) =>
@@ -113,7 +113,7 @@ public sealed class CompilationDataTests : TestBase
             using var reader = CompilerLogReader.Create(filePath);
             var data = reader.ReadCompilationData(0);
             var result = data.EmitToMemory(cancellationToken: cancellationToken);
-            Assert.True(result.Success);
+            Assert.IsTrue(result.Success);
         });
     }
 
@@ -124,19 +124,19 @@ public sealed class CompilationDataTests : TestBase
         using var reader = CompilerLogReader.Create(Fixture.ConsoleWithNativePdb!.Value.CompilerLogPath, BasicAnalyzerKind.None);
         var data = reader.ReadCompilationData(0);
         var result = data.EmitToMemory();
-        Assert.False(result.Success);
-        Assert.NotEmpty(result.Diagnostics);
-        Assert.True(result.Diagnostics.Any(x => x.Id == RoslynUtil.ErrorReadingGeneratedFilesDiagnosticDescriptor.Id));
+        Assert.IsFalse(result.Success);
+        Assert.IsNotEmpty(result.Diagnostics);
+        Assert.IsTrue(result.Diagnostics.Any(x => x.Id == RoslynUtil.ErrorReadingGeneratedFilesDiagnosticDescriptor.Id));
     }
 
-    [Fact]
+    [TestMethod]
     public void EmitToMemorySatellite()
     {
         using var reader = CompilerLogReader.Create(Fixture.ClassLibWithResourceLibs.Value.CompilerLogPath, BasicAnalyzerKind.None);
         var data = reader.ReadCompilationData(1);
-        Assert.Equal(CompilerCallKind.Satellite, data.Kind);
+        Assert.AreEqual(CompilerCallKind.Satellite, data.Kind);
         var result = data.EmitToMemory(cancellationToken: CancellationToken);
-        Assert.True(result.Success);
+        Assert.IsTrue(result.Success);
     }
 
     [WindowsFact]
@@ -146,63 +146,63 @@ public sealed class CompilationDataTests : TestBase
         using var reader = CompilerLogReader.Create(Fixture.ConsoleWithNativePdb!.Value.CompilerLogPath, BasicAnalyzerKind.None);
         var data = reader.ReadCompilationData(0);
         var result = data.EmitToDisk(Root.DirectoryPath);
-        Assert.False(result.Success);
-        Assert.NotEmpty(result.Diagnostics);
-        Assert.True(result.Diagnostics.Any(x => x.Id == RoslynUtil.ErrorReadingGeneratedFilesDiagnosticDescriptor.Id));
+        Assert.IsFalse(result.Success);
+        Assert.IsNotEmpty(result.Diagnostics);
+        Assert.IsTrue(result.Diagnostics.Any(x => x.Id == RoslynUtil.ErrorReadingGeneratedFilesDiagnosticDescriptor.Id));
     }
 
-    [Fact]
+    [TestMethod]
     public void EmitToDiskMemorySatellite()
     {
         using var reader = CompilerLogReader.Create(Fixture.ClassLibWithResourceLibs.Value.CompilerLogPath, BasicAnalyzerKind.None);
         var data = reader.ReadCompilationData(1);
-        Assert.Equal(CompilerCallKind.Satellite, data.Kind);
+        Assert.AreEqual(CompilerCallKind.Satellite, data.Kind);
         var result = data.EmitToDisk(Root.DirectoryPath, cancellationToken: CancellationToken);
-        Assert.True(result.Success);
+        Assert.IsTrue(result.Success);
     }
 
-    [Fact]
+    [TestMethod]
     public void GetAnalyzersNormal()
     {
         RunInContext(Fixture.ClassLib.Value.CompilerLogPath, static (testOtputHelper, filePath, _) =>
         {
             using var reader = CompilerLogReader.Create(filePath);
             var data = reader.ReadCompilationData(0);
-            Assert.NotEmpty(data.GetAnalyzers(out var diagnostics));
-            Assert.Empty(diagnostics);
+            Assert.IsNotEmpty(data.GetAnalyzers(out var diagnostics));
+            Assert.IsEmpty(diagnostics);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void GetAnalyzersNoHosting()
     {
         using var reader = CompilerLogReader.Create(Fixture.ClassLib.Value.CompilerLogPath, BasicAnalyzerKind.None);
         var data = reader.ReadCompilationData(0);
-        Assert.Empty(data.GetAnalyzers(out var diagnostics));
-        Assert.Empty(diagnostics);
+        Assert.IsEmpty(data.GetAnalyzers(out var diagnostics));
+        Assert.IsEmpty(diagnostics);
     }
 
-    [Fact]
+    [TestMethod]
     public void GetDiagnostics()
     {
         using var reader = CompilerLogReader.Create(Fixture.ClassLib.Value.CompilerLogPath, BasicAnalyzerKind.None);
         var data = reader.ReadCompilationData(0);
-        Assert.NotEmpty(data.GetDiagnostics(CancellationToken));
+        Assert.IsNotEmpty(data.GetDiagnostics(CancellationToken));
     }
 
-    [Theory]
-    [MemberData(nameof(GetSupportedBasicAnalyzerKinds))]
+    [TestMethod]
+    [DynamicData(nameof(GetSupportedBasicAnalyzerKinds), typeof(TestBase))]
     public void GetAllDiagnostics(BasicAnalyzerKind basicAnalyzerKind)
     {
         RunInContext((FilePath: Fixture.ClassLib.Value.CompilerLogPath, Kind: basicAnalyzerKind), static (testOutputHelper, state, cancellationToken) =>
         {
             using var reader = CompilerLogReader.Create(state.FilePath, state.Kind);
             var data = reader.ReadCompilationData(0);
-            Assert.NotEmpty(data.GetAllDiagnosticsAsync(cancellationToken).Result);
+            Assert.IsNotEmpty(data.GetAllDiagnosticsAsync(cancellationToken).Result);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task GetAllDiagnosticsNoAnalyzers()
     {
         using var reader = CompilerLogReader.Create(Fixture.ClassLib.Value.CompilerLogPath, BasicAnalyzerKind.None);
@@ -218,10 +218,10 @@ public sealed class CompilationDataTests : TestBase
             host,
             data.AnalyzerConfigOptionsProvider,
             creationDiagnostics: []);
-        Assert.NotEmpty(await data.GetAllDiagnosticsAsync(CancellationToken));
+        Assert.IsNotEmpty(await data.GetAllDiagnosticsAsync(CancellationToken));
     }
 
-    [Fact]
+    [TestMethod]
     public void GetCompilationAfterGeneratorsDiagnostics()
     {
         RunInContext(Fixture.Console.Value.CompilerLogPath, static (testOutputHelper, logFilePath, cancellationToken) =>
@@ -244,30 +244,30 @@ public sealed class CompilationDataTests : TestBase
                 data.AnalyzerConfigOptionsProvider,
                 creationDiagnostics: []);
             _ = data.GetCompilationAfterGenerators(out var diagnostics, cancellationToken);
-            Assert.Equal([diagnostic], diagnostics);
+            AssertEx.SequenceEqual([diagnostic], diagnostics);
         });
     }
 
-    [Theory]
-    [MemberData(nameof(GetSimpleBasicAnalyzerKinds))]
+    [TestMethod]
+    [DynamicData(nameof(GetSimpleBasicAnalyzerKinds), typeof(TestBase))]
     public void GetGeneratedSyntaxTrees(BasicAnalyzerKind basicAnalyzerKind)
     {
         using var reader = CompilerLogReader.Create(Fixture.Console.Value.CompilerLogPath, basicAnalyzerKind);
         var data = reader.ReadAllCompilationData().Single();
         var trees = data.GetGeneratedSyntaxTrees(CancellationToken);
-        Assert.Single(trees);
+        Assert.ContainsSingle(trees);
 
         trees = data.GetGeneratedSyntaxTrees(out var diagnostics, CancellationToken);
-        Assert.Single(trees);
-        Assert.Empty(diagnostics);
+        Assert.ContainsSingle(trees);
+        Assert.IsEmpty(diagnostics);
     }
 
 #if NET
 
-    [Theory]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(true)]
     // https://github.com/jaredpar/complog/issues/241
-    // [InlineData(false)]
+    // [DataRow(false)]
     public void GetContentHashBadAnalyzer(bool inMemory)
     {
         using var reader = CompilerLogReader.Create(Fixture.ClassLib.Value.CompilerLogPath, BasicAnalyzerKind.None);
@@ -278,7 +278,7 @@ public sealed class CompilationDataTests : TestBase
             .ReadCompilationData(0)
             .WithBasicAnalyzerHost(host);
         var content = compilationData.GetContentHash();
-        Assert.Contains(RoslynUtil.CannotLoadTypesDiagnosticDescriptor.Id, content);
+        StringAssert.Contains(content, RoslynUtil.CannotLoadTypesDiagnosticDescriptor.Id);
     }
 
 #endif

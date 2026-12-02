@@ -2,53 +2,53 @@ using System;
 using System.Reflection;
 using Basic.CompilerLog.Util;
 using Microsoft.CodeAnalysis.Text;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class ExtensionsTests : TestBase
 {
-    public CompilerLogFixture Fixture { get; }
+    public CompilerLogFixture Fixture => AssemblyFixtures.CompilerLogFixture;
 
-    public ExtensionsTests(ITestOutputHelper testOutputHelper, ITestContextAccessor testContextAccessor, CompilerLogFixture fixture)
-        : base(testOutputHelper, testContextAccessor, nameof(CompilationDataTests))
+    public ExtensionsTests()
+        : base(nameof(CompilationDataTests))
     {
-        Fixture = fixture;
     }
 
-    [Fact]
+    [TestMethod]
     public void CheckEmitFlags()
     {
         EmitFlags.Default.CheckEmitFlags();
-        Assert.Throws<ArgumentException>(void () => (EmitFlags.IncludePdbStream | EmitFlags.MetadataOnly).CheckEmitFlags());
+        Assert.ThrowsExactly<ArgumentException>(void () => (EmitFlags.IncludePdbStream | EmitFlags.MetadataOnly).CheckEmitFlags());
     }
 
-    [Fact]
+    [TestMethod]
     public void AddRange()
     {
         var list = new List<int>();
         Span<int> span = new int[] { 42, 13 };
         list.AddRange(span);
-        Assert.Equal([42, 13], list);
+        CollectionAssert.AreEqual(new[] { 42, 13 }, list);
     }
 
 #if NET
 
-    [Fact]
+    [TestMethod]
     public void GetFailureString()
     {
         var ex = new Exception("Hello, world!", new Exception("Inner exception"));
-        Assert.NotEmpty(Basic.CompilerLog.App.Extensions.GetFailureString(ex));
+        Assert.IsNotEmpty(Basic.CompilerLog.App.Extensions.GetFailureString(ex));
     }
 
 #endif
 
-    [Fact]
+    [TestMethod]
     public void ToMemoryStreamPosition()
     {
         var sourceText = SourceText.From("Hello, world!");
         using var stream = sourceText.ToMemoryStream();
-        Assert.Equal(0, stream.Position);
-        Assert.True(stream.Length > 0);
+        Assert.AreEqual(0, stream.Position);
+        Assert.IsTrue(stream.Length > 0);
     }
 }

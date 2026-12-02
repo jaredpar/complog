@@ -1,7 +1,8 @@
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class ReadOnlyDirectoryScopeTests : IDisposable
 {
     internal TempDir Root { get; } = new();
@@ -11,39 +12,39 @@ public sealed class ReadOnlyDirectoryScopeTests : IDisposable
         Root.Dispose();
     }
 
-    [Fact]
+    [TestMethod]
     public void CannotAddFiles()
     {
         var dir = Root.NewDirectory();
         using var scope = new ReadOnlyDirectoryScope(dir, setReadOnly: true);
-        Assert.Throws<UnauthorizedAccessException>(() => File.WriteAllText(Path.Combine(dir, "test.txt"), "hello world"));
+        Assert.ThrowsExactly<UnauthorizedAccessException>(() => File.WriteAllText(Path.Combine(dir, "test.txt"), "hello world"));
     }
 
-    [Fact]
+    [TestMethod]
     public void CannotModifyFiles()
     {
         var dir = Root.NewDirectory();
         var filePath = Path.Combine(dir, "test.txt");
         File.WriteAllText(filePath, "hello world");
         using var scope = new ReadOnlyDirectoryScope(dir, setReadOnly: true);
-        Assert.Throws<UnauthorizedAccessException>(() =>
+        Assert.ThrowsExactly<UnauthorizedAccessException>(() =>
         {
             using var stream = File.OpenWrite(filePath);
             stream.Write([0x48], 0, 1);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void CannotDeleteFiles()
     {
         var dir = Root.NewDirectory();
         var filePath = Path.Combine(dir, "test.txt");
         File.WriteAllText(filePath, "hello world");
         using var scope = new ReadOnlyDirectoryScope(dir, setReadOnly: true);
-        Assert.Throws<UnauthorizedAccessException>(() => File.Delete(filePath));
+        Assert.ThrowsExactly<UnauthorizedAccessException>(() => File.Delete(filePath));
     }
 
-    [Fact]
+    [TestMethod]
     public void CanReadFiles()
     {
         var dir = Root.NewDirectory();
@@ -51,6 +52,6 @@ public sealed class ReadOnlyDirectoryScopeTests : IDisposable
         var text = "hello world";
         File.WriteAllText(filePath, text);
         using var scope = new ReadOnlyDirectoryScope(dir, setReadOnly: true);
-        Assert.Equal(text, File.ReadAllText(filePath));
+        Assert.AreEqual(text, File.ReadAllText(filePath));
     }
 }

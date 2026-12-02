@@ -1,10 +1,11 @@
 using System.Text;
 using Basic.CompilerLog.Util;
 using DotUtils.StreamUtils;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public class StringStreamTests
 {
     private static readonly Encoding[] Encodings =
@@ -26,7 +27,7 @@ public class StringStreamTests
 
             memoryStream.Position = 0;
             var actual = encoding.GetString(memoryStream.ToArray());
-            Assert.Equal(input, actual);
+            Assert.AreEqual(input, actual);
         }
     }
 
@@ -40,7 +41,7 @@ public class StringStreamTests
 
             memoryStream.Position = 0;
             var actual = encoding.GetString(memoryStream.ToArray());
-            Assert.Equal(input, actual);
+            Assert.AreEqual(input, actual);
         }
     }
 
@@ -56,7 +57,7 @@ public class StringStreamTests
 
             memoryStream.Position = 0;
             var actual = encoding.GetString(memoryStream.ToArray());
-            Assert.Equal(input, actual);
+            Assert.AreEqual(input, actual);
         }
     }
 
@@ -67,58 +68,58 @@ public class StringStreamTests
         RoundTripReset(input);
     }
 
-    [Fact]
+    [TestMethod]
     public void Behaviors()
     {
         var stream = new StringStream("hello", Encoding.UTF8);
-        Assert.True(stream.CanRead);
-        Assert.False(stream.CanWrite);
-        Assert.False(stream.CanSeek);
-        Assert.Throws<NotSupportedException>(() => stream.Seek(0, SeekOrigin.Begin));
-        Assert.Throws<NotSupportedException>(() => stream.Write(Array.Empty<byte>(), 0, 0));
-        Assert.Throws<NotSupportedException>(() => stream.SetLength(1));
+        Assert.IsTrue(stream.CanRead);
+        Assert.IsFalse(stream.CanWrite);
+        Assert.IsFalse(stream.CanSeek);
+        Assert.ThrowsExactly<NotSupportedException>(() => stream.Seek(0, SeekOrigin.Begin));
+        Assert.ThrowsExactly<NotSupportedException>(() => stream.Write(Array.Empty<byte>(), 0, 0));
+        Assert.ThrowsExactly<NotSupportedException>(() => stream.SetLength(1));
         stream.Flush(); // no-op
     }
 
-    [Fact]
+    [TestMethod]
     public void PositionReset()
     {
         var stream = new StringStream("hello", Encoding.UTF8);
         var bytes1 = stream.ReadToEnd();
         stream.Position = 0;
         var bytes2 = stream.ReadToEnd();
-        Assert.Equal(bytes1, bytes2);
+        AssertEx.SequenceEqual(bytes1, bytes2);
     }
 
-    [Fact]
+    [TestMethod]
     public void PositionSetToMiddle()
     {
         var stream = new StringStream("hello", Encoding.UTF8);
         var bytes1 = stream.ReadToEnd();
         stream.Position = 0;
-        Assert.Throws<NotSupportedException>(() => stream.Position = 1);
+        Assert.ThrowsExactly<NotSupportedException>(() => stream.Position = 1);
     }
 
-    [Theory]
-    [InlineData("Hello, world!")]
-    [InlineData("")]
-    [InlineData("lets try this value")]
+    [TestMethod]
+    [DataRow("Hello, world!")]
+    [DataRow("")]
+    [DataRow("lets try this value")]
     public void RoundTrip(string input) => RoundTripAll(input);
 
-    [Fact]
+    [TestMethod]
     public void RoundTripGenerated()
     {
         RoundTripAll(new string('a', 1000));
         RoundTripAll(new string('a', 10_000));
     }
 
-    [Fact]
+    [TestMethod]
     public void ReadEmpty()
     {
         var stream = new StringStream("hello world", Encoding.UTF8);
-        Assert.Equal(0, stream.Read(Array.Empty<byte>(), 0, 0));
+        Assert.AreEqual(0, stream.Read(Array.Empty<byte>(), 0, 0));
 #if NET
-        Assert.Equal(0, stream.Read(Array.Empty<byte>().AsSpan()));
+        Assert.AreEqual(0, stream.Read(Array.Empty<byte>().AsSpan()));
 #endif
     }
 }

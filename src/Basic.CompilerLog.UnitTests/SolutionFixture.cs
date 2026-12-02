@@ -2,7 +2,7 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
@@ -45,7 +45,8 @@ public sealed class SolutionFixture : FixtureBase, IDisposable
 
     internal string? WpfAppProjectPath { get; }
 
-    public SolutionFixture()
+    public SolutionFixture(ITestOutputHelper testOutputHelper)
+        : base(testOutputHelper)
     {
         StorageDirectory = Path.Combine(TestUtil.TestTempRoot, "solutionlogfixture");
         Directory.CreateDirectory(StorageDirectory);

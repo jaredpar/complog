@@ -1,75 +1,76 @@
 
 using System.Runtime.InteropServices;
 using Basic.CompilerLog.Util;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Basic.CompilerLog.UnitTests;
 
+[TestClass]
 public sealed class PathNormalizationUtilTests
 {
-    [Theory]
-    [InlineData(@"c:\", "/code/")]
-    [InlineData(@"c:\\", "/code/")]
-    [InlineData(@"c:\\\", "/code/")]
-    [InlineData(@"c:\src\blah.cs", "/code/src/blah.cs")]
-    [InlineData(@"c:\src\..\blah.cs", "/code/src/../blah.cs")]
-    [InlineData(null, null)]
+    [TestMethod]
+    [DataRow(@"c:\", "/code/")]
+    [DataRow(@"c:\\", "/code/")]
+    [DataRow(@"c:\\\", "/code/")]
+    [DataRow(@"c:\src\blah.cs", "/code/src/blah.cs")]
+    [DataRow(@"c:\src\..\blah.cs", "/code/src/../blah.cs")]
+    [DataRow(null, null)]
     public void WindowsToUnixNormalize(string? path, string? expected)
     {
         var actual = PathNormalizationUtil.WindowsToUnix.NormalizePath(path);
-        Assert.Equal(expected, actual);
+        Assert.AreEqual(expected, actual);
     }
 
-    [Theory]
-    [InlineData("/", @"c:\code\")]
-    [InlineData("/example", @"c:\code\example")]
-    [InlineData("/example/", @"c:\code\example\")]
-    [InlineData("/example/blah.cs", @"c:\code\example\blah.cs")]
-    [InlineData("/example/../blah.cs", @"c:\code\example\..\blah.cs")]
-    [InlineData(null, null)]
+    [TestMethod]
+    [DataRow("/", @"c:\code\")]
+    [DataRow("/example", @"c:\code\example")]
+    [DataRow("/example/", @"c:\code\example\")]
+    [DataRow("/example/blah.cs", @"c:\code\example\blah.cs")]
+    [DataRow("/example/../blah.cs", @"c:\code\example\..\blah.cs")]
+    [DataRow(null, null)]
     public void UnixToWindowsNormalize(string? path, string? expected)
     {
         var actual = PathNormalizationUtil.UnixToWindows.NormalizePath(path);
-        Assert.Equal(expected, actual);
+        Assert.AreEqual(expected, actual);
     }
 
-    [Theory]
-    [InlineData(@"c:\", true)]
-    [InlineData(@"c:", true)]
-    [InlineData(@"c:\\\", true)]
-    [InlineData(@"c:\..\", true)]
-    [InlineData(@"\..\", false)]
-    [InlineData(@"example\blah.cs", false)]
-    [InlineData(null, false)]
+    [TestMethod]
+    [DataRow(@"c:\", true)]
+    [DataRow(@"c:", true)]
+    [DataRow(@"c:\\\", true)]
+    [DataRow(@"c:\..\", true)]
+    [DataRow(@"\..\", false)]
+    [DataRow(@"example\blah.cs", false)]
+    [DataRow(null, false)]
     public void WindowsIsRooted(string? path, bool expected)
     {
-        Assert.Equal(expected, PathNormalizationUtil.WindowsToUnix.IsPathRooted(path));
+        Assert.AreEqual(expected, PathNormalizationUtil.WindowsToUnix.IsPathRooted(path));
     }
 
-    [Theory]
-    [InlineData(@"/", true)]
-    [InlineData(@"/blah", true)]
-    [InlineData(@"/code/blah.cs", true)]
-    [InlineData(@"../", false)]
-    [InlineData(@"example/blah.cs", false)]
-    [InlineData(null, false)]
+    [TestMethod]
+    [DataRow(@"/", true)]
+    [DataRow(@"/blah", true)]
+    [DataRow(@"/code/blah.cs", true)]
+    [DataRow(@"../", false)]
+    [DataRow(@"example/blah.cs", false)]
+    [DataRow(null, false)]
     public void UnixIsRooted(string? path, bool expected)
     {
-        Assert.Equal(expected, PathNormalizationUtil.UnixToWindows.IsPathRooted(path));
+        Assert.AreEqual(expected, PathNormalizationUtil.UnixToWindows.IsPathRooted(path));
     }
 
-    [Fact]
+    [TestMethod]
     public void EmptyIsRooted()
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
-            Assert.True(PathNormalizationUtil.Empty.IsPathRooted(@"c:\"));
-            Assert.True(PathNormalizationUtil.Empty.IsPathRooted(@"/"));
+            Assert.IsTrue(PathNormalizationUtil.Empty.IsPathRooted(@"c:\"));
+            Assert.IsTrue(PathNormalizationUtil.Empty.IsPathRooted(@"/"));
         }
         else
         {
-            Assert.False(PathNormalizationUtil.Empty.IsPathRooted(@"c:\"));
-            Assert.True(PathNormalizationUtil.Empty.IsPathRooted(@"/"));
+            Assert.IsFalse(PathNormalizationUtil.Empty.IsPathRooted(@"c:\"));
+            Assert.IsTrue(PathNormalizationUtil.Empty.IsPathRooted(@"/"));
         }
     }
 }
